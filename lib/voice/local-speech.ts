@@ -10,10 +10,11 @@
 
 // --- Voz (TTS) ---
 
-let cachedVoice: SpeechSynthesisVoice | null | undefined;
+let cachedVoice: SpeechSynthesisVoice | null = null;
 
 function pickVoice(): SpeechSynthesisVoice | null {
-  if (cachedVoice !== undefined) return cachedVoice;
+  // Solo se guarda una voz encontrada: Chrome carga la lista tarde y al principio viene vacía.
+  if (cachedVoice) return cachedVoice;
   const voices = typeof speechSynthesis !== "undefined" ? speechSynthesis.getVoices() : [];
   const es = voices.filter((v) => v.lang.toLowerCase().startsWith("es"));
   // Preferir español de México, voces locales (sin red) y las de mejor calidad.
@@ -29,14 +30,14 @@ export function localTtsAvailable(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-/** Espera a que el sistema cargue las voces (Chrome las carga de forma asíncrona). */
-export function warmUpVoices(): Promise<void> {
+/** Espera a que el sistema cargue las voces (Chrome puede tardar varios segundos). */
+export function warmUpVoices(timeoutMs = 6000): Promise<void> {
   if (!localTtsAvailable()) return Promise.resolve();
   if (speechSynthesis.getVoices().length) return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => resolve();
     speechSynthesis.addEventListener("voiceschanged", done, { once: true });
-    setTimeout(done, 1500);
+    setTimeout(done, timeoutMs);
   });
 }
 

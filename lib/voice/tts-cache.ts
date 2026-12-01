@@ -34,12 +34,17 @@ export class TtsCache {
   }
 
   /** Descarga en segundo plano todos los segmentos, de 2 en 2. */
-  async prefetchAll(total: number, onProgress?: (done: number) => void): Promise<void> {
+  prefetchAll(total: number, onProgress?: (done: number) => void): Promise<void> {
+    return this.prefetchMany(Array.from({ length: total }, (_, i) => i), onProgress);
+  }
+
+  /** Descarga en segundo plano los segmentos indicados, de 2 en 2. */
+  async prefetchMany(indices: number[], onProgress?: (done: number) => void): Promise<void> {
     let next = 0;
     let done = 0;
     const worker = async () => {
-      while (next < total) {
-        const i = next++;
+      while (next < indices.length) {
+        const i = indices[next++];
         try {
           await this.get(i);
         } catch {

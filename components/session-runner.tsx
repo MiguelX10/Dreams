@@ -26,7 +26,7 @@ export interface SessionData {
   ambiente: Ambiente;
   velocidad: number;
   wbtb?: { horaAlarma: string; vigiliaMin: number; siguiente: string } | null;
-  guion: { titulo: string; segmentos: { texto: string; pausaSegundos: number }[] };
+  guion: { titulo: string; segmentos: { texto: string; pausaSegundos: number; personal?: boolean }[] };
 }
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -65,13 +65,27 @@ export function SessionRunner({ data }: { data: SessionData }) {
   const [vozBloqueada, setVozBloqueada] = useState(false);
 
   /**
-   * Narra un texto. Modo privado: voz del dispositivo (nada sale a la red).
-   * Modo completo: audio generado en el servidor y precargado (RNF-08).
+   * Narra un texto con la voz natural (audio del servidor, precargado, RNF-08).
+   * Frases personales, o si el servidor falla (sin red o sin cuota), la dice la voz
+   * del dispositivo para que nunca haya silencio ni salgan datos personales (D-06).
    */
   const narrate = useCallback(
     async (texto: string, volume: number, source?: { seg: number } | { fijo: "calma" | "crisis"; linea: number }): Promise<"ended" | "stopped" | "blocked"> => {
       lastSpoken.current = texto;
-      if (privado || !source) {
+      const personal = source && "seg" in source ? Boolean(data.guion.segmentos[source.seg]?.personal) : false;
+      if (source && !personal) {
+        try {
+          const player = playerRef.current!;
+          const cache = cacheRef.current!;
+          const buf = await player.decode(await ("seg" in source ? cache.get(source.seg) : cache.fixed(source.fijo, source.linea)));
+          player.setVoiceLevel(volume);
+          return await player.playVoice(buf);
+        } catch {
+          setOffline(!navigator.onLine);
+          /* respaldo: voz del dispositivo */
+        }
+      }
+      {
         speakingLocal.current = true;
         try {
           const r = await speakLocal(texto, { volume, rate: stateRef.current.velocidad });
@@ -86,13 +100,8 @@ export function SessionRunner({ data }: { data: SessionData }) {
           speakingLocal.current = false;
         }
       }
-      const player = playerRef.current!;
-      const cache = cacheRef.current!;
-      const buf = await player.decode(await ("seg" in source ? cache.get(source.seg) : cache.fixed(source.fijo, source.linea)));
-      player.setVoiceLevel(volume);
-      return player.playVoice(buf);
     },
-    [privado],
+    [data.guion.segmentos],
   );
 
   const bargeIn = useCallback(() => {
@@ -222,15 +231,22 @@ export function SessionRunner({ data }: { data: SessionData }) {
       setAviso("Tu navegador no puede reconocer voz sin internet. La guía sigue sin escucha activa.");
       return;
     }
+    // El micrófono también capta las olas y la propia voz del guía por la bocina.
+    // Por eso NO se interrumpe con cualquier sonido: solo con palabras reales que
+    // no sean eco de lo que el guía acaba de decir.
+    const palabras = (texto: string) => texto.trim().split(/\s+/).filter(Boolean).length;
+    const esUsuario = (texto: string, minPalabras = 1) =>
+      palabras(texto) >= minPalabras && texto.trim().length >= 2 && !isEcho(texto, lastSpoken.current);
     const rec = new LocalRecognizer({
-      onSpeechStart: () => {
-        setEscuchando(true);
-        bargeIn();
+      onSpeechStart: () => setEscuchando(true),
+      onInterim: (texto) => {
+        // Barge-in en cuanto se entienden 2+ palabras del usuario (RF-22).
+        if (esUsuario(texto, 2)) bargeIn();
       },
       onFinal: async (texto) => {
         setEscuchando(false);
-        // Filtro de eco: ignorar lo que el micrófono capta de la propia voz del guía.
-        if (!texto || isEcho(texto, lastSpoken.current)) return;
+        if (!texto || !esUsuario(texto)) return;
+        bargeIn();
         try {
           await handleResult(await sendIntent(texto, data.id));
           setOffline(false);
@@ -296,12 +312,10 @@ export function SessionRunner({ data }: { data: SessionData }) {
     await player.unlock();
     playerRef.current = player;
     cacheRef.current = new TtsCache(data.id);
-    if (privado) {
-      await warmUpVoices();
-      setCargados(total); // nada que descargar: la voz es del dispositivo
-    } else {
-      void cacheRef.current.prefetchAll(total, setCargados);
-    }
+    // Voz natural precargada para lo no personal; las voces del sistema quedan listas como respaldo.
+    void warmUpVoices();
+    const noPersonales = data.guion.segmentos.map((sg, i) => (sg.personal ? -1 : i)).filter((i) => i >= 0);
+    void cacheRef.current.prefetchMany(noPersonales, (n) => setCargados(n + (total - noPersonales.length)));
     await player.startAmbient(data.ambiente);
     await requestWakeLock();
     setStarted(true);
@@ -318,14 +332,12 @@ export function SessionRunner({ data }: { data: SessionData }) {
       setFase("sesion");
       player.setAmbientLevel(0.12, 5);
     }
-    if (data.escuchaActiva) {
-      try {
-        await startListening();
-      } catch {
-        setMicOn(false); // la sesión sigue sin escucha activa (BIE-06)
-      }
-    }
+    // La narración arranca de inmediato; la escucha activa se prepara en paralelo
+    // (en modo privado Chrome puede tardar en preparar el reconocimiento).
     void runLoop();
+    if (data.escuchaActiva) {
+      startListening().catch(() => setMicOn(false)); // la sesión sigue sin escucha activa (BIE-06)
+    }
   }
 
   async function stopListening() {
