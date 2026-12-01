@@ -40,8 +40,28 @@ export function warmUpVoices(): Promise<void> {
   });
 }
 
-/** Dice un texto con la voz del dispositivo. Resuelve "stopped" si se interrumpe (barge-in). */
-export function speakLocal(text: string, opts: { volume?: number; rate?: number } = {}): Promise<"ended" | "stopped"> {
+/**
+ * Desbloquea la voz del navegador. DEBE llamarse de forma síncrona dentro del toque
+ * del usuario (antes de cualquier `await`): Chrome y Safari solo permiten hablar si
+ * hubo un gesto reciente. Tras una primera frase, el resto de la sesión queda permitida.
+ */
+export function primeLocalSpeech(): void {
+  if (!localTtsAvailable()) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(" ");
+  u.volume = 0;
+  speechSynthesis.speak(u);
+}
+
+let blocked = false;
+/** true si el navegador bloqueó la voz (falta de gesto del usuario). */
+export const localSpeechBlocked = () => blocked;
+
+/**
+ * Dice un texto con la voz del dispositivo. Resuelve "stopped" si se interrumpe
+ * (barge-in) y "blocked" si el navegador no permitió hablar.
+ */
+export function speakLocal(text: string, opts: { volume?: number; rate?: number } = {}): Promise<"ended" | "stopped" | "blocked"> {
   return new Promise((resolve) => {
     if (!localTtsAvailable()) return resolve("ended");
     const u = new SpeechSynthesisUtterance(text);
@@ -51,8 +71,17 @@ export function speakLocal(text: string, opts: { volume?: number; rate?: number 
     u.volume = Math.min(1, Math.max(0, opts.volume ?? 1));
     u.rate = Math.min(1.2, Math.max(0.5, (opts.rate ?? 1) * 0.85)); // un poco más lento para inducción
     u.pitch = 0.95;
-    u.onend = () => resolve("ended");
-    u.onerror = (e) => resolve(e.error === "interrupted" || e.error === "canceled" ? "stopped" : "ended");
+    u.onend = () => {
+      blocked = false;
+      resolve("ended");
+    };
+    u.onerror = (e) => {
+      if (e.error === "not-allowed") {
+        blocked = true;
+        return resolve("blocked");
+      }
+      resolve(e.error === "interrupted" || e.error === "canceled" ? "stopped" : "ended");
+    };
     speechSynthesis.speak(u);
   });
 }

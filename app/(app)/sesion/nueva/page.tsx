@@ -9,6 +9,13 @@ import { t } from "@/lib/i18n/es-MX";
 import { AMBIENTES, TECNICAS, type SessionInput, type WbtbConfig } from "@/lib/types";
 import { wbtbWakeTime } from "@/lib/wbtb";
 
+const AMBIENTE_LABEL: Record<SessionInput["ambiente"], string> = {
+  ninguno: "Ninguno",
+  "ruido-rosa": "Ruido suave",
+  lluvia: "Lluvia",
+  olas: "Olas",
+};
+
 const DESCRIPCION: Record<SessionInput["tecnica"], string> = {
   MILD: "Intención y visualización antes de dormir. Ideal para empezar.",
   WBTB: "Despertar a mitad de la noche y volver a dormir con intención.",
@@ -114,7 +121,7 @@ export default function NuevaSesionPage() {
           <Select value={s.ambiente} onChange={(e) => setS({ ...s, ambiente: e.target.value as SessionInput["ambiente"] })}>
             {AMBIENTES.map((a) => (
               <option key={a} value={a}>
-                {a === "ninguno" ? "Ninguno" : a === "ruido-rosa" ? "Ruido rosa" : "Lluvia"}
+                {AMBIENTE_LABEL[a]}
               </option>
             ))}
           </Select>
