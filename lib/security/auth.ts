@@ -7,6 +7,8 @@ export interface AuthUser {
   uid: string;
   email: string | null;
   isAdmin: boolean;
+  /** Segundos desde el último inicio de sesión real (no refresco de token). */
+  authAgeSec: number;
 }
 
 /**
@@ -47,7 +49,13 @@ export async function requireUser(req: Request): Promise<AuthUser> {
     uid: decoded.uid,
     email: decoded.email ?? null,
     isAdmin: env().ADMIN_UIDS.includes(decoded.uid),
+    authAgeSec: Math.floor(Date.now() / 1000) - decoded.auth_time,
   };
+}
+
+/** Para acciones destructivas: exige haber iniciado sesión hace menos de 5 minutos. */
+export function requireRecentLogin(user: AuthUser, maxAgeSec = 300): void {
+  if (user.authAgeSec > maxAgeSec) throw new HttpError(401, "Vuelve a iniciar sesión para confirmar");
 }
 
 export async function requireAdmin(req: Request): Promise<AuthUser> {

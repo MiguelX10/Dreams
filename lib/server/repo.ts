@@ -242,6 +242,15 @@ export async function addEvent(uid: string, sesionId: string, ev: EventInput): P
   });
 }
 
+/** Sesiones sin descifrar el guion (para estadísticas). */
+export async function listSessionsLite(uid: string, tz: string): Promise<{ fecha: string; tecnica: string }[]> {
+  const snap = await sessionsCol(uid).orderBy("inicio", "desc").limit(500).select("inicio", "tecnica").get();
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+  return snap.docs
+    .filter((d) => d.get("inicio"))
+    .map((d) => ({ fecha: fmt.format((d.get("inicio") as Timestamp).toDate()), tecnica: d.get("tecnica") as string }));
+}
+
 /** Noches con WBTB en los últimos 7 días (BIE-05). */
 export async function wbtbNightsLastWeek(uid: string): Promise<number> {
   const since = Timestamp.fromMillis(Date.now() - 7 * 24 * 3600 * 1000);
@@ -263,4 +272,38 @@ export async function recordMetric(m: { sesiones?: number; costoUsd?: number; la
     inc[`latencia.${bucket}`] = FieldValue.increment(1);
   }
   if (Object.keys(inc).length) await db().collection("metricas").doc(dia).set(inc, { merge: true });
+}
+
+// ---------- Exportar y borrar (RF-04, ARCO) ----------
+
+export async function exportAll(uid: string): Promise<Record<string, unknown>> {
+  const perfil = await getUsuario(uid);
+  const suenos = await listDreams(uid, 10_000);
+  const sesionesSnap = await sessionsCol(uid).orderBy("inicio", "desc").get();
+  const sesiones = await Promise.all(
+    sesionesSnap.docs.map(async (doc) => {
+      const s = await getSession(uid, doc.id);
+      const ev = await doc.ref.collection("eventos").orderBy("hora").get();
+      return {
+        ...s,
+        eventos: ev.docs.map((e) => {
+          const d = e.data();
+          return {
+            hora: (d.hora as Timestamp | undefined)?.toDate().toISOString() ?? null,
+            tipo: d.tipo,
+            privado: d.privado,
+            transcripcion: d.transcripcionCifrada ? decryptField(uid, "evento:transcripcion", d.transcripcionCifrada) : null,
+            respuestaIA: d.respuestaCifrada ? decryptField(uid, "evento:respuesta", d.respuestaCifrada) : null,
+          };
+        }),
+      };
+    }),
+  );
+  return { exportado: new Date().toISOString(), perfil, suenos, sesiones };
+}
+
+/** Borra TODO lo del usuario en Firestore (subcolecciones incluidas) y sus contadores. */
+export async function deleteAllData(uid: string): Promise<void> {
+  await db().recursiveDelete(userRef(uid));
+  await db().collection("limites").doc(uid).delete();
 }
