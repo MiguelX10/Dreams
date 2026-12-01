@@ -15,7 +15,8 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["lib/voice/**", "lib/ai/**", "lib/safety/**", "lib/security/**", "lib/wbtb.ts"],
-      exclude: ["**/*.d.ts", "lib/voice/providers/**", "lib/voice/vad.ts", "lib/voice/transport.ts"],
+      // Solo navegador (Web Audio / WebRTC / micrófono): se validan a mano en /lab y en cama.
+      exclude: ["**/*.d.ts", "lib/voice/providers/**", "lib/voice/vad.ts", "lib/voice/transport.ts", "lib/voice/player.ts", "lib/security/guard.ts"],
       thresholds: { lines: 70, functions: 70, statements: 70, branches: 60 },
     },
   },
