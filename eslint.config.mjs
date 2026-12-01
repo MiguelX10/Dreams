@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Archivos generados o de terceros:
+    "public/vad/**",
+    "coverage/**",
+    "tests/rules/node_modules/**",
   ]),
 ]);
 

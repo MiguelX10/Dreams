@@ -1,0 +1,8 @@
+# Cambios en seguridad, reglas y prompts requieren revisión del dueño.
+*                       @MiguelX10
+/firestore.rules        @MiguelX10
+/storage.rules          @MiguelX10
+/proxy.ts               @MiguelX10
+/lib/security/          @MiguelX10
+/lib/ai/prompts/        @MiguelX10
+/lib/safety/            @MiguelX10
