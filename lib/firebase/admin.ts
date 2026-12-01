@@ -21,12 +21,22 @@ function adminApp(): App {
 export const adminAuth = () => getAuth(adminApp());
 export const adminAppCheck = () => getAppCheck(adminApp());
 
-let dbConfigured = false;
+// Firestore solo acepta settings() una vez por instancia. La marca se pone en la
+// propia instancia (no en una variable del módulo) porque en desarrollo el módulo
+// se recarga y la instancia de Firestore sobrevive.
+const CONFIGURED = Symbol.for("oneiro.firestore.configured");
+type Marked = { [CONFIGURED]?: boolean };
+
 export function db() {
   const firestore = getFirestore(adminApp());
-  if (!dbConfigured) {
-    firestore.settings({ ignoreUndefinedProperties: true });
-    dbConfigured = true;
+  const marked = firestore as unknown as Marked;
+  if (!marked[CONFIGURED]) {
+    try {
+      firestore.settings({ ignoreUndefinedProperties: true });
+    } catch {
+      // Ya estaba configurada (por ejemplo, tras recargar el módulo): no es un error.
+    }
+    marked[CONFIGURED] = true;
   }
   return firestore;
 }
