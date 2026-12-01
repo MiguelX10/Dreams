@@ -1,12 +1,10 @@
 import "server-only";
 import type { z } from "zod";
-import { env } from "@/lib/env";
-import { askAnthropic } from "@/lib/ai/providers/anthropic";
 import { askGemini } from "@/lib/ai/providers/gemini";
 
 /**
  * Capa común para el modelo de texto. El resto de la app solo usa `askStructured`,
- * así cambiar de proveedor (AI_PROVIDER=gemini | anthropic) no toca nada más.
+ * así cambiar de proveedor en el futuro no toca nada más (hoy: Gemini, D-06).
  */
 export interface StructuredRequest<S extends z.ZodType> {
   system: string;
@@ -23,7 +21,7 @@ export interface StructuredResult<T> {
 }
 
 export function askStructured<S extends z.ZodType>(opts: StructuredRequest<S>): Promise<StructuredResult<z.infer<S>>> {
-  return env().AI_PROVIDER === "anthropic" ? askAnthropic(opts) : askGemini(opts);
+  return askGemini(opts);
 }
 
 /**

@@ -6,9 +6,9 @@ import { encodeWav } from "@/lib/voice/wav";
 /**
  * Transporte de voz entre el navegador y la API.
  *
- * Opción B (pipeline): cada segmento con voz detectado por el VAD se manda por HTTPS
- * como WAV; el servidor hace STT → clasificación → LLM → TTS y devuelve la respuesta.
- * Opción A (realtime): ver `providers/realtime-client.ts` (WebRTC con token efímero).
+ * Modo completo: cada segmento con voz detectado por el VAD se manda por HTTPS como WAV;
+ * el servidor hace STT → clasificación → LLM → TTS y devuelve la respuesta.
+ * Modo privado: solo se manda el TEXTO reconocido en el dispositivo (`sendIntent`).
  */
 export interface TurnResult {
   transcripcion: string;

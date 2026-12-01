@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 import type { StructuredRequest, StructuredResult } from "@/lib/ai/llm";
 
 /**
- * Proveedor Gemini (Google). Se activa con AI_PROVIDER=gemini (valor por defecto).
+ * Proveedor Gemini (Google), único proveedor de IA de Oneiro (D-06).
  *
  * PRIVACIDAD: en el plan GRATUITO, Google puede usar lo enviado para mejorar sus
  * productos y personas pueden revisarlo. Úsalo solo con datos de prueba. Con
@@ -27,16 +27,27 @@ export async function askGemini<S extends z.ZodType>(opts: StructuredRequest<S>)
   // Respuestas en vivo (esfuerzo bajo) usan el modelo rápido para cuidar la latencia (RNF-01).
   const model = opts.effort === "low" ? e.GEMINI_FAST_MODEL : e.GEMINI_MODEL;
 
-  const interaction = await gemini().interactions.create(
-    {
-      model,
-      system_instruction: opts.system,
-      input: opts.prompt,
-      response_format: { type: "text", mime_type: "application/json", schema: z.toJSONSchema(opts.schema) },
-      generation_config: { max_output_tokens: opts.maxTokens ?? 4000, temperature: 0.7 },
-    },
-    { signal: opts.signal },
-  );
+  const call = (m: string) =>
+    gemini().interactions.create(
+      {
+        model: m,
+        system_instruction: opts.system,
+        input: opts.prompt,
+        response_format: { type: "text", mime_type: "application/json", schema: z.toJSONSchema(opts.schema) },
+        generation_config: { max_output_tokens: opts.maxTokens ?? 4000, temperature: 0.7 },
+      },
+      { signal: opts.signal },
+    );
+
+  let interaction;
+  try {
+    interaction = await call(model);
+  } catch (err) {
+    // Saturación (503) o límite del plan gratuito (429): reintento con el modelo rápido.
+    const status = (err as { status?: number }).status;
+    if ((status === 503 || status === 429) && model !== e.GEMINI_FAST_MODEL) interaction = await call(e.GEMINI_FAST_MODEL);
+    else throw err;
+  }
 
   const text = interaction.output_text;
   if (!text) throw new Error("Respuesta vacía del modelo");

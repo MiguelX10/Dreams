@@ -43,6 +43,8 @@ Cómo medir: entra a `/lab`, elige el canal y la sensibilidad, y corre el set de
 
 **Para mejorar calidad sin exponer datos más adelante:** activar facturación (`GEMINI_TIER=paid`) o un modelo abierto auto-hospedado.
 
+**Proveedores eliminados:** se quitaron Anthropic y OpenAI (código, dependencias, la ruta `/api/token` del canal realtime y `api.openai.com` de la CSP). Gemini es el único proveedor. Si en la Fase 0 se quiere comparar un canal realtime, la alternativa es Gemini Live con tokens efímeros.
+
 ## D-02 · Los datos sensibles se cifran en la aplicación
 
 Firestore ya cifra en reposo, pero el diario, las transcripciones, el guion, el nombre y los objetivos se cifran además con AES-256-GCM y una llave por usuario (HKDF). Así ni un administrador con acceso a la consola puede leer el diario (SEG-10). Costo: no se puede buscar por texto en la base; la búsqueda (RF-10) se hace en el servidor tras descifrar.

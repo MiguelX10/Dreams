@@ -2,12 +2,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 let response: Record<string, unknown> = {};
+let failWith: number | null = null;
+const models: string[] = [];
 let lastParams: Record<string, unknown> = {};
 vi.mock("@google/genai", () => ({
   GoogleGenAI: class {
     interactions = {
       create: async (p: Record<string, unknown>) => {
         lastParams = p;
+        models.push(p.model as string);
+        if (failWith && p.model === "gemini-3.8-flash") throw Object.assign(new Error("ocupado"), { status: failWith });
         return response;
       },
     };
@@ -23,6 +27,8 @@ const schema = z.object({ titulo: z.string().max(10) });
 beforeEach(() => {
   response = {};
   lastParams = {};
+  failWith = null;
+  models.length = 0;
 });
 
 describe("proveedor Gemini", () => {
@@ -38,6 +44,17 @@ describe("proveedor Gemini", () => {
     response = { output_text: '{"titulo":"x"}' };
     await askGemini({ system: "s", prompt: "p", schema, effort: "low" });
     expect(lastParams.model).toBe("gemini-3.5-flash-lite");
+  });
+  it("si el modelo principal está saturado (503/429) reintenta con el rápido", async () => {
+    response = { output_text: '{"titulo":"ok"}' };
+    for (const status of [503, 429]) {
+      failWith = status;
+      models.length = 0;
+      await askGemini({ system: "s", prompt: "p", schema, effort: "high" });
+      expect(models).toEqual(["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
+    }
+    failWith = 400;
+    await expect(askGemini({ system: "s", prompt: "p", schema, effort: "high" })).rejects.toThrow();
   });
   it("rechaza respuestas vacías, no JSON o fuera del esquema", async () => {
     response = {};
