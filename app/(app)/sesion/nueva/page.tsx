@@ -6,7 +6,8 @@ import { useProfile } from "@/components/onboarding-gate";
 import { Button, Card, ErrorText, Field, Select, Toggle } from "@/components/ui";
 import { apiJson } from "@/lib/api-client";
 import { t } from "@/lib/i18n/es-MX";
-import { AMBIENTES, TECNICAS, type SessionInput } from "@/lib/types";
+import { AMBIENTES, TECNICAS, type SessionInput, type WbtbConfig } from "@/lib/types";
+import { wbtbWakeTime } from "@/lib/wbtb";
 
 const DESCRIPCION: Record<SessionInput["tecnica"], string> = {
   MILD: "Intención y visualización antes de dormir. Ideal para empezar.",
@@ -25,6 +26,11 @@ export default function NuevaSesionPage() {
     escuchaActiva: Boolean(perfil?.consentimientos.microfonoEnSesion),
     ambiente: "ruido-rosa",
   });
+  const [wbtb, setWbtb] = useState<WbtbConfig>({
+    horaAlarma: wbtbWakeTime(perfil?.horaDormir ?? "23:00", 5),
+    vigiliaMin: 15,
+    siguiente: "MILD",
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -36,7 +42,7 @@ export default function NuevaSesionPage() {
     setBusy(true);
     setError("");
     try {
-      const { id } = await apiJson<{ id: string }>("/api/session", { method: "POST", body: JSON.stringify(s) });
+      const { id } = await apiJson<{ id: string }>("/api/session", { method: "POST", body: JSON.stringify(s.tecnica === "WBTB" ? { ...s, wbtb } : s) });
       router.push(`/sesion/${id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t.comun.error);
@@ -55,6 +61,36 @@ export default function NuevaSesionPage() {
             ))}
           </Select>
         </Field>
+        {s.tecnica === "WBTB" && (
+          <div className="grid grid-cols-2 gap-3 rounded-2xl bg-surface-2 p-3">
+            <Field label="Alarma" hint="Por defecto 5 h después de tu hora de dormir">
+              <input
+                type="time"
+                className="min-h-11 rounded-xl bg-surface px-3"
+                value={wbtb.horaAlarma}
+                onChange={(e) => setWbtb({ ...wbtb, horaAlarma: e.target.value })}
+              />
+            </Field>
+            <Field label={`Vigilia: ${wbtb.vigiliaMin} min`}>
+              <input
+                type="range"
+                min={10}
+                max={30}
+                step={5}
+                value={wbtb.vigiliaMin}
+                onChange={(e) => setWbtb({ ...wbtb, vigiliaMin: Number(e.target.value) })}
+                className="accent-[var(--accent)]"
+              />
+            </Field>
+            <Field label="Después">
+              <Select value={wbtb.siguiente} onChange={(e) => setWbtb({ ...wbtb, siguiente: e.target.value as WbtbConfig["siguiente"] })}>
+                <option value="MILD">MILD</option>
+                <option value="WILD">WILD</option>
+              </Select>
+            </Field>
+            <p className="col-span-2 text-xs text-muted">Máximo {perfil?.wbtbNochesPorSemana ?? 3} noches por semana para cuidar tu descanso.</p>
+          </div>
+        )}
         <Field label={`${t.sesion.duracion}: ${s.duracionMin}`}>
           <input
             type="range"

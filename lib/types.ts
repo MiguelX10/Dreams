@@ -94,11 +94,19 @@ export const TIPOS_EVENTO = ["pregunta", "comando", "estado", "habla-dormida", "
 export const TipoEvento = z.enum(TIPOS_EVENTO);
 export type TipoEvento = z.infer<typeof TipoEvento>;
 
+export const WbtbConfig = z.strictObject({
+  horaAlarma: hhmm,
+  vigiliaMin: z.number().int().min(10).max(30), // RF-27
+  siguiente: z.enum(["MILD", "WILD"]), // RF-28
+});
+export type WbtbConfig = z.infer<typeof WbtbConfig>;
+
 export const SessionInput = z.strictObject({
   tecnica: Tecnica,
   duracionMin: z.number().int().min(5).max(60),
   escuchaActiva: z.boolean(),
   ambiente: z.enum(AMBIENTES),
+  wbtb: WbtbConfig.optional(),
 });
 export type SessionInput = z.infer<typeof SessionInput>;
 

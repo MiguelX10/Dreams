@@ -12,6 +12,7 @@ import { initialState, progress, reduce, type Accion } from "@/lib/voice/session
 import { TtsCache } from "@/lib/voice/tts-cache";
 import { b64ToArrayBuffer, sendTurn } from "@/lib/voice/transport";
 import { createVad } from "@/lib/voice/vad";
+import { alarmVolume, msUntil } from "@/lib/wbtb";
 
 export interface SessionData {
   id: string;
@@ -19,6 +20,7 @@ export interface SessionData {
   escuchaActiva: boolean;
   ambiente: Ambiente;
   velocidad: number;
+  wbtb?: { horaAlarma: string; vigiliaMin: number; siguiente: string } | null;
   guion: { titulo: string; segmentos: { texto: string; pausaSegundos: number }[] };
 }
 
@@ -47,6 +49,8 @@ export function SessionRunner({ data }: { data: SessionData }) {
   const [helpline, setHelpline] = useState(false);
   const [despierto, setDespierto] = useState(false);
   const [cargados, setCargados] = useState(0);
+  const [fase, setFase] = useState<"sesion" | "esperando" | "alarma">("sesion");
+  const alarmStop = useRef<(() => void) | null>(null);
 
   const playerRef = useRef<SessionPlayer | null>(null);
   const cacheRef = useRef<TtsCache | null>(null);
@@ -191,6 +195,19 @@ export function SessionRunner({ data }: { data: SessionData }) {
     await player.startAmbient(data.ambiente);
     await requestWakeLock();
     setStarted(true);
+    if (data.wbtb) {
+      // RF-26/27: dormir hasta la hora calculada y despertar con alarma progresiva.
+      setFase("esperando");
+      player.setAmbientLevel(0.15, 30);
+      const espera = new AbortController();
+      alarmStop.current = () => espera.abort();
+      await sleep(msUntil(data.wbtb.horaAlarma), espera.signal);
+      if (stateRef.current.modo === "terminada") return;
+      setFase("alarma");
+      await progressiveAlarm(player);
+      setFase("sesion");
+      player.setAmbientLevel(0.25, 5);
+    }
     if (data.escuchaActiva) {
       try {
         await startListening();
@@ -209,6 +226,7 @@ export function SessionRunner({ data }: { data: SessionData }) {
 
   async function end(resultado: "completada" | "interrumpida") {
     dispatch({ tipo: "comando", comando: "terminar" });
+    alarmStop.current?.();
     await stopListening();
     playerRef.current?.stopVoice(true);
     playerRef.current?.setAmbientLevel(0, 3);
@@ -218,6 +236,41 @@ export function SessionRunner({ data }: { data: SessionData }) {
     cacheRef.current?.clear();
     await wakeRef.current?.release().catch(() => undefined);
     await apiJson(`/api/session/${encodeURIComponent(data.id)}/finish`, { method: "POST", body: JSON.stringify({ resultado }) }).catch(() => undefined);
+  }
+
+  /** Alarma suave que sube de volumen hasta que la persona toca "Estoy despierto" (RF-27). */
+  function progressiveAlarm(player: SessionPlayer): Promise<void> {
+    return new Promise((resolve) => {
+      const ctx = new AudioContext();
+      const t0 = ctx.currentTime;
+      let stopped = false;
+      const ring = () => {
+        if (stopped) return;
+        const vol = alarmVolume(ctx.currentTime - t0);
+        [392, 523.25].forEach((f, i) => {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = "sine";
+          o.frequency.value = f;
+          const at = ctx.currentTime + i * 0.6;
+          g.gain.setValueAtTime(0, at);
+          g.gain.linearRampToValueAtTime(vol, at + 0.2);
+          g.gain.linearRampToValueAtTime(0, at + 1.4);
+          o.connect(g).connect(ctx.destination);
+          o.start(at);
+          o.stop(at + 1.5);
+        });
+        navigator.vibrate?.([200, 300, 200]);
+        setTimeout(ring, 4000);
+      };
+      ring();
+      alarmStop.current = () => {
+        stopped = true;
+        void ctx.close();
+        void player.unlock();
+        resolve();
+      };
+    });
   }
 
   /** Despertar con luz y sonido (BIE-02). */
@@ -291,6 +344,24 @@ export function SessionRunner({ data }: { data: SessionData }) {
 
       {offline && <p className="mt-3 text-center text-xs">{t.sesion.sinConexion}</p>}
 
+      {fase !== "sesion" && data.wbtb && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+          {fase === "esperando" ? (
+            <>
+              <p className="text-4xl tabular-nums">{data.wbtb.horaAlarma}</p>
+              <p className="text-sm">Duerme. Te despertaré suavemente a esta hora.</p>
+            </>
+          ) : (
+            <button
+              onClick={() => alarmStop.current?.()}
+              className="h-64 w-64 rounded-full border border-session-text/40 text-xl text-[#8f8bb8]"
+            >
+              Estoy despierto
+            </button>
+          )}
+        </div>
+      )}
+
       {helpline && (
         <div role="alert" className="mt-6 rounded-2xl border border-session-text/40 p-4 text-center text-base text-[#8f8bb8]">
           <p>{LINEA_DE_LA_VIDA.nombre}</p>
@@ -301,7 +372,7 @@ export function SessionRunner({ data }: { data: SessionData }) {
         </div>
       )}
 
-      <div className="flex flex-1 items-center justify-center">
+      <div className={`flex flex-1 items-center justify-center ${fase !== "sesion" ? "hidden" : ""}`}>
         {!started ? (
           <button onClick={start} className="min-h-24 min-w-48 rounded-3xl border border-session-text/40 px-10 text-xl text-[#8f8bb8]">
             {t.sesion.iniciar}

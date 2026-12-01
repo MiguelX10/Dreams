@@ -12,6 +12,7 @@ import type {
   SessionInput,
   Sueno,
   Usuario,
+  WbtbConfig,
 } from "@/lib/types";
 import type { Guion } from "@/lib/ai/script-generator";
 
@@ -176,6 +177,7 @@ export async function createSession(uid: string, input: SessionInput, guion: Gui
     duracionGuionMin: input.duracionMin,
     escuchaActiva: input.escuchaActiva,
     ambiente: input.ambiente,
+    wbtb: input.tecnica === "WBTB" ? (input.wbtb ?? null) : null,
     inicio: FieldValue.serverTimestamp(),
     fin: null,
     resultado: "en-curso",
@@ -190,7 +192,7 @@ export async function createSession(uid: string, input: SessionInput, guion: Gui
 export async function getSession(
   uid: string,
   id: string,
-): Promise<(Sesion & { ambiente: "ninguno" | "ruido-rosa" | "lluvia"; guion: Pick<Guion, "titulo" | "segmentos"> }) | null> {
+): Promise<(Sesion & { ambiente: "ninguno" | "ruido-rosa" | "lluvia"; wbtb: WbtbConfig | null; guion: Pick<Guion, "titulo" | "segmentos"> }) | null> {
   const snap = await sessionsCol(uid).doc(assertId(id)).get();
   if (!snap.exists) return null;
   const d = snap.data()!;
@@ -202,6 +204,7 @@ export async function getSession(
     duracionGuionMin: d.duracionGuionMin,
     escuchaActiva: d.escuchaActiva,
     ambiente: d.ambiente ?? "ninguno",
+    wbtb: d.wbtb ?? null,
     resultado: d.resultado,
     costoEstimadoUsd: d.costoEstimadoUsd ?? 0,
     versionPrompt: d.versionPrompt,

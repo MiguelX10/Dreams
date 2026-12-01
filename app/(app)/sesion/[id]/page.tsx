@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n/es-MX";
 import type { Ambiente } from "@/lib/voice/player";
 
 interface ApiSession {
-  sesion: { id: string; tecnica: string; escuchaActiva: boolean; resultado: string; guion: SessionData["guion"] } & { ambiente?: Ambiente };
+  sesion: { id: string; tecnica: string; escuchaActiva: boolean; resultado: string; guion: SessionData["guion"] } & { ambiente?: Ambiente; wbtb?: SessionData["wbtb"] };
 }
 
 export default function SesionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -26,6 +26,7 @@ export default function SesionPage({ params }: { params: Promise<{ id: string }>
           escuchaActiva: sesion.escuchaActiva,
           ambiente: sesion.ambiente ?? "ninguno",
           velocidad: perfil?.preferencias.velocidad ?? 1,
+          wbtb: sesion.wbtb ?? null,
           guion: sesion.guion,
         }),
       )

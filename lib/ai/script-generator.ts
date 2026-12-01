@@ -27,6 +27,7 @@ export async function generateScript(input: {
   nombre: string;
   objetivos: string[];
   dreamSigns: string[];
+  wbtb?: { vigiliaMin: number; siguiente: "MILD" | "WILD" };
 }): Promise<{ guion: Guion; costUsd: number }> {
   const system = `${SAFETY_RULES}
 
@@ -36,7 +37,15 @@ pausas generosas entre segmentos, sin emojis ni listas, sin palabras en inglés.
 La última cuarta parte del guion debe ser cada vez más breve y espaciada, para que la voz se desvanezca.
 
 Técnica:
-${TECHNIQUE_GUIDES[input.tecnica]}`;
+${TECHNIQUE_GUIDES[input.tecnica]}${
+    input.wbtb
+      ? `
+
+Esta sesión empieza justo después de la alarma WBTB. Primero una vigilia guiada de unos ${input.wbtb.vigiliaMin} minutos
+(preguntas breves, pedir que recuerde su último sueño), y después la inducción:
+${TECHNIQUE_GUIDES[input.wbtb.siguiente]}`
+      : ""
+  }`;
 
   const prompt = `Escribe el guion para una sesión de ${input.duracionMin} minutos (suma de lectura + pausas).
 Nivel de la persona: ${input.nivel}.

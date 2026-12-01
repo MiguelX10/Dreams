@@ -28,6 +28,10 @@ export const POST = handle(async (req: Request) => {
     throw new HttpError(403, "Activa el consentimiento de micrófono para la escucha activa"); // SEG-04
   }
 
+  if (input.tecnica === "WBTB" && !input.wbtb) throw new HttpError(400, "Falta la configuración de WBTB");
+  // La duración incluye la vigilia (RF-27) más la inducción.
+  if (input.wbtb) input.duracionMin = Math.min(60, Math.max(input.duracionMin, input.wbtb.vigiliaMin + 10));
+
   await rateLimit(user.uid, "llm");
   const suenos = await listDreams(user.uid, 60);
   const dreamSigns = recurringSigns(suenos.map((s) => s.etiquetas)).map((d) => d.nombre);
@@ -39,6 +43,7 @@ export const POST = handle(async (req: Request) => {
     nombre: perfil.nombre,
     objetivos: perfil.objetivos,
     dreamSigns,
+    wbtb: input.tecnica === "WBTB" ? input.wbtb : undefined,
   });
   const id = await createSession(user.uid, input, guion, costUsd);
   await recordMetric({ sesiones: 1, costoUsd: costUsd });
