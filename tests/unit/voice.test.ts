@@ -43,3 +43,15 @@ describe("fade out de la voz (RF-14)", () => {
     expect(pauseMultiplier(4)).toBe(0.5);
   });
 });
+
+import { percentile } from "@/lib/voice/metrics";
+
+describe("percentile", () => {
+  it("calcula p50 y p95", () => {
+    const v = Array.from({ length: 100 }, (_, i) => i + 1);
+    expect(percentile(v, 50)).toBe(50);
+    expect(percentile(v, 95)).toBe(95);
+    expect(percentile([], 50)).toBe("–");
+    expect(percentile([7], 95)).toBe(7);
+  });
+});
