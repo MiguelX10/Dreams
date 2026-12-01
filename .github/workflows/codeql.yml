@@ -1,11 +1,16 @@
 name: CodeQL
 
+# Análisis estático de seguridad de GitHub. En repositorios PRIVADOS requiere activar
+# "Code scanning" (GitHub Advanced Security, de pago); en repos públicos es gratis.
+# Por eso solo corre a mano (Actions → CodeQL → Run workflow). Cuando se active
+# Code scanning, descomenta push / pull_request / schedule.
 on:
-  push:
-    branches: [main]
-  pull_request:
-  schedule:
-    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  # push:
+  #   branches: [main]
+  # pull_request:
+  # schedule:
+  #   - cron: "17 6 * * 1"
 
 permissions:
   contents: read
