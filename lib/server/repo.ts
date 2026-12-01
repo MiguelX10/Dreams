@@ -187,7 +187,10 @@ export async function createSession(uid: string, input: SessionInput, guion: Gui
   return ref.id;
 }
 
-export async function getSession(uid: string, id: string): Promise<(Sesion & { guion: Pick<Guion, "titulo" | "segmentos"> }) | null> {
+export async function getSession(
+  uid: string,
+  id: string,
+): Promise<(Sesion & { ambiente: "ninguno" | "ruido-rosa" | "lluvia"; guion: Pick<Guion, "titulo" | "segmentos"> }) | null> {
   const snap = await sessionsCol(uid).doc(assertId(id)).get();
   if (!snap.exists) return null;
   const d = snap.data()!;
@@ -198,6 +201,7 @@ export async function getSession(uid: string, id: string): Promise<(Sesion & { g
     fin: (d.fin as Timestamp | null)?.toDate().toISOString() ?? null,
     duracionGuionMin: d.duracionGuionMin,
     escuchaActiva: d.escuchaActiva,
+    ambiente: d.ambiente ?? "ninguno",
     resultado: d.resultado,
     costoEstimadoUsd: d.costoEstimadoUsd ?? 0,
     versionPrompt: d.versionPrompt,
