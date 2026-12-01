@@ -10,7 +10,7 @@ Oneiro escucha a la gente mientras duerme y guarda su diario de sueños. La segu
 | Clickjacking | `frame-ancestors 'none'` + `X-Frame-Options: DENY` | `next.config.ts` |
 | Robo de sesión por HTTP | HSTS 2 años con preload, `upgrade-insecure-requests` | `next.config.ts` |
 | CSRF | Validación de `Origin` / `Sec-Fetch-Site` en toda petición que modifica datos; tokens en `Authorization`, no en cookies | `lib/security/http.ts` |
-| Suplantación / tokens robados | ID token de Firebase verificado en CADA petición con revisión de revocación; correo verificado obligatorio; App Check opcional | `lib/security/auth.ts` |
+| Suplantación / tokens robados | Solo cuentas de Google (D-05); ID token verificado en CADA petición con revisión de revocación; App Check | `lib/security/auth.ts`, `firestore.rules` |
 | Bots y scripts fuera de la app | Firebase App Check con reCAPTCHA Enterprise (`APP_CHECK_ENFORCE=true`) | `lib/firebase/client.ts`, `lib/security/auth.ts` |
 | Acceso a datos de otro usuario (IDOR) | Todas las consultas parten de `usuarios/{uid del token}`; IDs validados con regex | `lib/server/repo.ts` |
 | Escritura directa a la base | Reglas de Firestore/Storage niegan TODA escritura del cliente; solo la API (Admin SDK) escribe | `firestore.rules`, `storage.rules` |
@@ -20,7 +20,6 @@ Oneiro escucha a la gente mientras duerme y guarda su diario de sueños. La segu
 | Robo de llaves de IA | Llaves solo en el servidor (`server-only`); el navegador recibe tokens efímeros de 60 s | `lib/env.ts`, `app/api/token` |
 | Prompt injection | Datos del usuario en etiquetas y saneados; reglas de seguridad fijas; salida con esquema estricto | `lib/ai/claude.ts`, `lib/ai/prompts` |
 | Fuga de información en errores | Errores genéricos al cliente con un ID; sin stack traces ni mensajes del proveedor | `lib/security/http.ts` |
-| Enumeración de cuentas | Mensajes de login genéricos; reset de contraseña siempre responde igual | `app/entrar/page.tsx` |
 | Borrado malicioso de la cuenta | Confirmación escrita + reautenticación de menos de 5 minutos verificada en el servidor | `app/api/me/route.ts` |
 | Audio de la noche | VAD local; solo se envía el segmento con voz; el audio crudo se descarta salvo opt-in | `lib/voice/vad.ts`, `app/api/voice/turn` |
 | Caché con datos personales | La API responde `no-store`; el service worker nunca cachea `/api`; al salir se limpian cachés | `next.config.ts`, `public/sw.js` |
@@ -35,10 +34,8 @@ Marca cada punto cuando lo hagas.
 ### Firebase (consola del proyecto `gia-dream`)
 
 - [ ] **Desplegar reglas**: `firebase deploy --only firestore:rules,firestore:indexes,storage`. Hasta que lo hagas, el proyecto usa las reglas que tenga hoy.
-- [ ] **Authentication → Settings → User actions**: activar *Email enumeration protection*.
-- [ ] **Authentication → Settings → Password policy**: mínimo 10 caracteres, exigir letras y números, *Require enforcement*.
-- [ ] **Authentication → Settings → Authorized domains**: deja solo tu dominio de producción (quita `localhost` en el proyecto de producción).
-- [ ] **Authentication → Sign-in method**: solo Correo/contraseña y Google.
+- [x] **Authentication → Sign-in method**: solo Google (D-05).
+- [ ] **Authentication → Settings → Authorized domains**: `localhost` (solo mientras desarrollas), `gia-dream.firebaseapp.com` (lo usa el popup de Google) y tu dominio de producción. Quita `gia-dream.web.app` si no usas Firebase Hosting.
 - [ ] **App Check**: registrar la app web con reCAPTCHA Enterprise, poner la llave en `NEXT_PUBLIC_RECAPTCHA_SITE_KEY`, monitorear una semana y luego *Enforce* en Firestore, Storage y Authentication; después `APP_CHECK_ENFORCE=true`.
 - [ ] **Firestore**: activar *Point-in-time recovery* y respaldos diarios.
 - [ ] **Usuarios y permisos (IAM)**: tú como único Owner; activa 2FA en tu cuenta de Google.

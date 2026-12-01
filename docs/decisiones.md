@@ -16,6 +16,14 @@ Configuración por defecto mientras tanto: `VOICE_PROVIDER=pipeline` (opción B)
 
 Cómo medir: entra a `/lab`, elige el canal y la sensibilidad, y corre el set de audio de `tests/audio-fixtures/` en Safari iOS y Chrome Android con la pantalla encendida.
 
+## D-05 · Inicio de sesión solo con Google (cambia RF-01)
+
+**Decisión (01/12/2026):** la app usa únicamente Google para entrar; se quitó correo/contraseña.
+
+**Por qué:** no guardamos contraseñas (nada que filtrar ni atacar por fuerza bruta), Google aporta verificación en dos pasos y detección de accesos sospechosos, y el correo llega verificado.
+
+**Cómo se aplica en tres capas:** la pantalla `/entrar` solo ofrece Google; la API (`requireUser`) rechaza cualquier token cuyo `sign_in_provider` no sea `google.com`; y las reglas de Firestore/Storage exigen lo mismo. Si alguien activara otro proveedor en la consola por error, seguiría sin poder usar la app.
+
 ## D-02 · Los datos sensibles se cifran en la aplicación
 
 Firestore ya cifra en reposo, pero el diario, las transcripciones, el guion, el nombre y los objetivos se cifran además con AES-256-GCM y una llave por usuario (HKDF). Así ni un administrador con acceso a la consola puede leer el diario (SEG-10). Costo: no se puede buscar por texto en la base; la búsqueda (RF-10) se hace en el servidor tras descifrar.

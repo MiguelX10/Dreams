@@ -35,9 +35,11 @@ describe("requireUser", () => {
     verifyIdToken.mockRejectedValue(new Error("expired"));
     await expect(requireUser(req({ authorization: `Bearer ${TOKEN}` }))).rejects.toMatchObject({ status: 401 });
   });
-  it("correo sin verificar → 403", async () => {
-    verifyIdToken.mockResolvedValue({ uid: "u1", email_verified: false, auth_time: now(), firebase: { sign_in_provider: "password" } });
-    await expect(requireUser(req({ authorization: `Bearer ${TOKEN}` }))).rejects.toMatchObject({ status: 403 });
+  it("solo acepta cuentas de Google (D-05)", async () => {
+    for (const provider of ["password", "anonymous", "phone", "custom"]) {
+      verifyIdToken.mockResolvedValue({ uid: "u1", auth_time: now(), firebase: { sign_in_provider: provider } });
+      await expect(requireUser(req({ authorization: `Bearer ${TOKEN}` }))).rejects.toMatchObject({ status: 403 });
+    }
   });
   it("App Check obligatorio cuando está activado", async () => {
     process.env.APP_CHECK_ENFORCE = "true";
@@ -52,9 +54,9 @@ describe("requireUser", () => {
 
 describe("requireAdmin y login reciente", () => {
   it("solo UIDs configurados son admin", async () => {
-    verifyIdToken.mockResolvedValue({ uid: "u1", auth_time: now(), firebase: {} });
+    verifyIdToken.mockResolvedValue({ uid: "u1", auth_time: now(), firebase: { sign_in_provider: "google.com" } });
     await expect(requireAdmin(req({ authorization: `Bearer ${TOKEN}` }))).rejects.toMatchObject({ status: 403 });
-    verifyIdToken.mockResolvedValue({ uid: "admin1", auth_time: now(), firebase: {} });
+    verifyIdToken.mockResolvedValue({ uid: "admin1", auth_time: now(), firebase: { sign_in_provider: "google.com" } });
     await expect(requireAdmin(req({ authorization: `Bearer ${TOKEN}` }))).resolves.toMatchObject({ isAdmin: true });
   });
   it("acciones destructivas exigen login de < 5 min", () => {

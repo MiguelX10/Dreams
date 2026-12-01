@@ -40,9 +40,10 @@ export async function requireUser(req: Request): Promise<AuthUser> {
     throw new HttpError(401, "Sesión inválida o expirada");
   }
 
-  const provider = decoded.firebase?.sign_in_provider;
-  if (provider === "password" && !decoded.email_verified) {
-    throw new HttpError(403, "Verifica tu correo para continuar");
+  // Solo se acepta Google (D-05). Si alguien activara otro proveedor en la consola
+  // por error, la API seguiría rechazando esas cuentas.
+  if (decoded.firebase?.sign_in_provider !== "google.com") {
+    throw new HttpError(403, "Método de inicio de sesión no permitido");
   }
 
   return {

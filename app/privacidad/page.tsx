@@ -22,7 +22,7 @@ export default function PrivacidadPage() {
 
       <h2 className="mt-6 mb-2 text-xl font-medium">2. Datos que tratamos</h2>
       <ul className="list-disc pl-6">
-        <li>Identificación y contacto: nombre o apodo, correo electrónico.</li>
+        <li>Identificación y contacto: nombre o apodo y el correo de tu cuenta de Google (no recibimos tu contraseña).</li>
         <li>Hábitos de sueño: horarios, frecuencia de recuerdo, experiencia y objetivos.</li>
         <li>Contenido del diario: texto de tus sueños, etiquetas y emociones.</li>
         <li>

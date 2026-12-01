@@ -13,13 +13,11 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
 
-  const needsVerify = user && !user.emailVerified && user.providerData.some((p) => p.providerId === "password");
-
   useEffect(() => {
-    if (!loading && (!user || needsVerify)) router.replace("/entrar");
-  }, [loading, user, needsVerify, router]);
+    if (!loading && !user) router.replace("/entrar");
+  }, [loading, user, router]);
 
-  if (loading || !user || needsVerify) {
+  if (loading || !user) {
     return (
       <div className="flex flex-1 items-center justify-center text-muted" aria-busy="true">
         {t.comun.cargando}
