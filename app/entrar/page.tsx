@@ -15,6 +15,8 @@ import { FirebaseError } from "firebase/app";
 import { auth } from "@/lib/firebase/client";
 import { useAuth } from "@/components/auth-provider";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
+import { Moon } from "@/components/motion/moon";
+import { Reveal } from "@/components/motion/reveal";
 import { t } from "@/lib/i18n/es-MX";
 
 type Mode = "entrar" | "crear" | "reset";
@@ -105,8 +107,12 @@ export default function EntrarPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 p-6">
-      <h1 className="text-3xl font-semibold">{t.auth.titulo}</h1>
+    <Reveal className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 p-6">
+      <div data-reveal className="flex flex-col items-center gap-2 text-center">
+        <Moon size={120} />
+        <h1 className="font-display text-4xl">{mode === "crear" ? t.auth.crear : t.auth.titulo}</h1>
+        <p className="text-muted">{t.app.lema}</p>
+      </div>
       <Card>
         <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
           <Field label={t.auth.correo}>
@@ -149,9 +155,9 @@ export default function EntrarPage() {
           </div>
         </div>
       </Card>
-      <p className="text-center text-xs text-muted">
+      <p data-reveal className="text-center text-xs text-muted">
         {t.app.noMedico} <a className="underline" href="/privacidad">{t.ajustes.privacidad}</a>
       </p>
-    </main>
+    </Reveal>
   );
 }

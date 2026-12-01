@@ -1,17 +1,20 @@
 @import "tailwindcss";
 
 /*
- * Tema nocturno (RNF-09): sin blancos puros, contraste AA fuera de sesión,
- * y una paleta casi negra para la pantalla de sesión.
+ * Sistema visual "cielo nocturno" (RNF-09): sin blancos puros, contraste AA
+ * fuera de sesión, tarjetas de vidrio sobre un cielo con aurora tenue.
+ * La pantalla de sesión usa su propia paleta casi negra.
  */
 :root {
-  --background: #0b0d1a;
-  --surface: #151833;
-  --surface-2: #1e2245;
-  --foreground: #e6e4f5;
+  --background: #070815;
+  --surface: rgba(255, 255, 255, 0.045);
+  --surface-2: rgba(255, 255, 255, 0.08);
+  --border: rgba(196, 181, 253, 0.14);
+  --foreground: #ece9fb;
   --muted: #a9a6c7;
   --accent: #c4b5fd;
   --accent-strong: #a78bfa;
+  --accent-deep: #6d5bd0;
   --danger: #fca5a5;
   --session: #020205;
   --session-text: #4b4870;
@@ -22,25 +25,99 @@
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
+  --color-accent-deep: var(--accent-deep);
   --color-danger: var(--danger);
   --color-session: var(--session);
   --color-session-text: var(--session-text);
   --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-fraunces);
 }
 
-html,
-body {
+html {
   background: var(--background);
   color: var(--foreground);
+}
+
+/* El fondo va en <html> para que el canvas de estrellas (z negativo) quede por encima de él. */
+body {
+  background: transparent;
+}
+
+/* Aurora: dos halos de color muy difusos detrás del cielo estrellado. */
+.sky {
+  background:
+    radial-gradient(60rem 40rem at 85% -10%, rgba(109, 91, 208, 0.28), transparent 60%),
+    radial-gradient(50rem 30rem at -10% 110%, rgba(56, 189, 248, 0.1), transparent 60%),
+    radial-gradient(40rem 40rem at 50% 50%, rgba(167, 139, 250, 0.06), transparent 70%),
+    linear-gradient(180deg, #070815 0%, #0b0c22 55%, #0d0b1f 100%);
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.05) inset,
+    0 20px 40px -24px rgba(0, 0, 0, 0.6);
+}
+
+.glow {
+  box-shadow:
+    0 0 0 1px rgba(196, 181, 253, 0.35),
+    0 10px 40px -8px rgba(167, 139, 250, 0.55);
+}
+
+.text-gradient {
+  background: linear-gradient(120deg, #f5f0ff 0%, #c4b5fd 45%, #7dd3fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* SplitText envuelve cada letra: el degradado debe heredarse a cada una. */
+.text-gradient * {
+  background: inherit;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Brillo que recorre los botones principales al pasar el puntero. */
+.shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%);
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
+  transition: transform 0.9s ease;
+  z-index: -1;
+}
+.shine:hover::after {
+  transform: translateX(120%);
+}
+
+input[type="range"] {
+  accent-color: var(--accent);
 }
 
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+  border-radius: 12px;
+}
+
+::selection {
+  background: rgba(167, 139, 250, 0.4);
 }
 
 @media (prefers-reduced-motion: reduce) {

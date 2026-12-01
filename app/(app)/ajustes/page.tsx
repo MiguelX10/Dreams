@@ -5,7 +5,7 @@ import { useState } from "react";
 import { EmailAuthProvider, GoogleAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup } from "firebase/auth";
 import { useAuth } from "@/components/auth-provider";
 import { useProfile } from "@/components/onboarding-gate";
-import { Button, Card, ErrorText, Field, Input, Select, Toggle } from "@/components/ui";
+import { Button, Card, ErrorText, Field, Heading, Input, Select, Toggle } from "@/components/ui";
 import { apiFetch, apiJson } from "@/lib/api-client";
 import { t } from "@/lib/i18n/es-MX";
 import { TONOS, VOCES, type Consentimientos, type PreferenciasVoz } from "@/lib/types";
@@ -87,7 +87,7 @@ export default function AjustesPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold">{t.ajustes.titulo}</h1>
+      <Heading kicker="Tu cuenta">{t.ajustes.titulo}</Heading>
       <p aria-live="polite" className="h-5 text-sm text-accent">
         {msg}
       </p>

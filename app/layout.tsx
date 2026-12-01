@@ -1,12 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import { Fraunces, Geist } from "next/font/google";
 import { headers } from "next/headers";
 import { AuthProvider } from "@/components/auth-provider";
 import { ServiceWorker } from "@/components/service-worker";
+import { Starfield } from "@/components/motion/starfield";
 import { t } from "@/lib/i18n/es-MX";
 import "./globals.css";
 
+// Fuentes autoalojadas por next/font (sin peticiones a Google desde el navegador; CSP 'self').
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], axes: ["SOFT", "opsz"] });
 
 export const metadata: Metadata = {
   title: { default: t.app.nombre, template: `%s · ${t.app.nombre}` },
@@ -19,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b0d1a",
+  themeColor: "#070815",
   colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
@@ -31,8 +34,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // el nonce de la CSP (generado en proxy.ts) a sus scripts.
   await headers();
   return (
-    <html lang="es-MX" className={`${geist.variable} h-full antialiased`}>
+    <html lang="es-MX" className={`${geist.variable} ${fraunces.variable} sky h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
+        <Starfield />
         <AuthProvider>{children}</AuthProvider>
         <ServiceWorker />
       </body>

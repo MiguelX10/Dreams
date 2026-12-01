@@ -6,6 +6,7 @@ import { DreamRecorder } from "@/components/dream-recorder";
 import { DreamForm } from "@/components/dream-form";
 import { apiJson } from "@/lib/api-client";
 import { t } from "@/lib/i18n/es-MX";
+import { Heading } from "@/components/ui";
 
 /** CU-01: registrar un sueño al despertar. */
 function NuevoSueno() {
@@ -16,7 +17,7 @@ function NuevoSueno() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">{t.diario.nuevo}</h1>
+      <Heading kicker="Al despertar">{t.diario.nuevo}</Heading>
       <DreamRecorder
         autoStart={params.get("grabar") === "1"}
         onText={(txt) => {

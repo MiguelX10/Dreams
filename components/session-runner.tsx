@@ -12,6 +12,8 @@ import { initialState, progress, reduce, type Accion } from "@/lib/voice/session
 import { TtsCache } from "@/lib/voice/tts-cache";
 import { b64ToArrayBuffer, sendTurn } from "@/lib/voice/transport";
 import { createVad } from "@/lib/voice/vad";
+import { Breathing } from "@/components/motion/breathing";
+import { gsap, reducedMotion, useGSAP } from "@/lib/motion";
 import { alarmVolume, msUntil } from "@/lib/wbtb";
 
 export interface SessionData {
@@ -51,6 +53,17 @@ export function SessionRunner({ data }: { data: SessionData }) {
   const [cargados, setCargados] = useState(0);
   const [fase, setFase] = useState<"sesion" | "esperando" | "alarma">("sesion");
   const alarmStop = useRef<(() => void) | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Halo casi imperceptible que "respira" alrededor del botón central (ritmo de ~6 resp/min).
+  useGSAP(
+    () => {
+      if (reducedMotion()) return;
+      gsap.to(".session-orb", { scale: 1.08, opacity: 0.9, duration: 5, repeat: -1, yoyo: true, ease: "sine.inOut" });
+      gsap.from(".session-ui", { autoAlpha: 0, duration: 2.5, ease: "power1.out" });
+    },
+    { scope: rootRef, dependencies: [started] },
+  );
 
   const playerRef = useRef<SessionPlayer | null>(null);
   const cacheRef = useRef<TtsCache | null>(null);
@@ -331,7 +344,7 @@ export function SessionRunner({ data }: { data: SessionData }) {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-session p-6 text-session-text select-none">
+    <div ref={rootRef} className="session-ui fixed inset-0 z-40 flex flex-col bg-session p-6 text-session-text select-none">
       <div className="flex items-center justify-between text-sm">
         <span>{data.guion.titulo}</span>
         {micOn && (
@@ -381,10 +394,12 @@ export function SessionRunner({ data }: { data: SessionData }) {
           <button onClick={() => router.replace("/inicio")} className="min-h-16 rounded-2xl border border-session-text/40 px-8">
             {t.comun.volver}
           </button>
+        ) : state.modo === "calma" || state.modo === "crisis" ? (
+          <Breathing dim />
         ) : (
           <button
             onClick={() => dispatch({ tipo: "comando", comando: state.pausada ? "reanudar" : "pausar" })}
-            className="h-64 w-64 rounded-full border border-session-text/20 text-lg"
+            className="session-orb h-64 w-64 rounded-full border border-session-text/20 bg-[radial-gradient(circle,#0d0c1c_0%,#020205_70%)] text-lg opacity-70"
             aria-label={state.pausada ? t.sesion.reanudar : t.sesion.pausar}
           >
             {state.pausada ? t.sesion.reanudar : t.sesion.pausar}

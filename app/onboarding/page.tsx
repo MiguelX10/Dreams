@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { RequireAuth } from "@/components/require-auth";
-import { Button, Card, ErrorText, Field, Input, Select, Toggle } from "@/components/ui";
+import { Button, Card, ErrorText, Field, Heading, Input, Select, Toggle } from "@/components/ui";
+import { Reveal } from "@/components/motion/reveal";
 import { apiJson } from "@/lib/api-client";
 import { t } from "@/lib/i18n/es-MX";
 import { NIVELES, type Consentimientos, type Onboarding } from "@/lib/types";
@@ -71,8 +72,8 @@ function OnboardingForm() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-5 p-5">
-      <h1 className="text-2xl font-semibold">Bienvenido a Oneiro</h1>
+    <Reveal deps={[paso]} className="mx-auto flex w-full max-w-xl flex-col gap-5 p-5 pt-10">
+      <Heading kicker={`Paso ${paso} de 2`}>Bienvenido a Oneiro</Heading>
       {paso === 1 ? (
         <Card>
           <form className="flex flex-col gap-4" onSubmit={next}>
@@ -144,6 +145,6 @@ function OnboardingForm() {
           </div>
         </form>
       )}
-    </main>
+    </Reveal>
   );
 }

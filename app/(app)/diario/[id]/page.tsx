@@ -45,9 +45,9 @@ export default function SuenoPage({ params }: { params: Promise<{ id: string }> 
 
   return (
     <article className="flex flex-col gap-4">
-      <header>
+      <header data-reveal>
         <p className="text-sm text-muted">{sueno.fecha}</p>
-        <h1 className="text-2xl font-semibold">
+        <h1 className="font-display text-3xl">
           {sueno.esLucido && <span className="mr-2 text-accent">✦</span>}
           {sueno.titulo}
         </h1>

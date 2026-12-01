@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Card, Input, Toggle } from "@/components/ui";
+import { Card, Heading, Input, Toggle } from "@/components/ui";
+import { Reveal } from "@/components/motion/reveal";
 import { apiJson } from "@/lib/api-client";
 import { t } from "@/lib/i18n/es-MX";
 import type { Sueno } from "@/lib/types";
@@ -28,8 +29,8 @@ export default function DiarioPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{t.diario.titulo}</h1>
-        <Link href="/diario/nuevo" className="rounded-2xl bg-accent px-4 py-2 font-medium text-background">
+        <Heading kicker="Tus noches">{t.diario.titulo}</Heading>
+        <Link href="/diario/nuevo" className="shine glow rounded-2xl bg-accent px-4 py-2.5 font-medium text-[#120f2a]">
           + {t.diario.nuevo}
         </Link>
       </header>
@@ -37,10 +38,11 @@ export default function DiarioPage() {
       <Toggle checked={lucido} onChange={setLucido} label="Solo lúcidos" />
       {suenos === null && <p className="text-muted">{t.comun.cargando}</p>}
       {suenos?.length === 0 && <p className="text-muted">{t.inicio.vacio}</p>}
+      <Reveal deps={[suenos]} stagger={0.05}>
       <ul className="flex flex-col gap-3">
         {suenos?.map((s) => (
           <li key={s.id}>
-            <Link href={`/diario/${s.id}`}>
+            <Link href={`/diario/${s.id}`} className="block transition-transform hover:-translate-y-0.5">
               <Card className="hover:bg-surface-2">
                 <div className="flex justify-between gap-2">
                   <h2 className="font-medium">
@@ -64,6 +66,7 @@ export default function DiarioPage() {
           </li>
         ))}
       </ul>
+      </Reveal>
     </div>
   );
 }

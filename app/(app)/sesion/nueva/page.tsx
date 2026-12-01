@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useProfile } from "@/components/onboarding-gate";
-import { Button, Card, ErrorText, Field, Select, Toggle } from "@/components/ui";
+import { Button, Card, ErrorText, Field, Heading, Select, Toggle } from "@/components/ui";
 import { apiJson } from "@/lib/api-client";
 import { t } from "@/lib/i18n/es-MX";
 import { AMBIENTES, TECNICAS, type SessionInput, type WbtbConfig } from "@/lib/types";
@@ -52,15 +52,23 @@ export default function NuevaSesionPage() {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">{t.sesion.configurar}</h1>
+      <Heading kicker="Esta noche">{t.sesion.configurar}</Heading>
       <Card className="flex flex-col gap-4">
-        <Field label={t.sesion.tecnica} hint={DESCRIPCION[s.tecnica]}>
-          <Select value={s.tecnica} onChange={(e) => setS({ ...s, tecnica: e.target.value as SessionInput["tecnica"] })}>
+        <fieldset>
+          <legend className="mb-2 text-sm text-muted">{t.sesion.tecnica}</legend>
+          <div className="grid grid-cols-2 gap-2">
             {TECNICAS.map((x) => (
-              <option key={x}>{x}</option>
+              <label
+                key={x}
+                className={`cursor-pointer rounded-2xl p-3 ring-1 transition-all ${s.tecnica === x ? "bg-accent/15 ring-accent/60 glow" : "bg-white/[0.04] ring-border hover:bg-white/[0.07]"}`}
+              >
+                <input type="radio" name="tecnica" value={x} checked={s.tecnica === x} onChange={() => setS({ ...s, tecnica: x })} className="sr-only" />
+                <span className="font-display text-lg">{x}</span>
+                <span className="mt-1 block text-xs text-muted">{DESCRIPCION[x]}</span>
+              </label>
             ))}
-          </Select>
-        </Field>
+          </div>
+        </fieldset>
         {s.tecnica === "WBTB" && (
           <div className="grid grid-cols-2 gap-3 rounded-2xl bg-surface-2 p-3">
             <Field label="Alarma" hint="Por defecto 5 h después de tu hora de dormir">

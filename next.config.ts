@@ -32,6 +32,8 @@ const nextConfig: NextConfig = {
   // Nunca publicar source maps del navegador en producción.
   productionBrowserSourceMaps: false,
   turbopack: {
+    // Fija la raíz al proyecto (hay otro package-lock.json en una carpeta superior).
+    root: __dirname,
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
