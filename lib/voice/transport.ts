@@ -11,6 +11,7 @@ import { encodeWav } from "@/lib/voice/wav";
  * Opción A (realtime): ver `providers/realtime-client.ts` (WebRTC con token efímero).
  */
 export interface TurnResult {
+  transcripcion: string;
   tipo: string;
   accion: "nada" | "responder" | "comando" | "calma" | "crisis";
   comando?: string;
