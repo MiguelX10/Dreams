@@ -33,7 +33,13 @@ export function buildCsp(nonce: string, opts: { isDev: boolean; authDomain?: str
       "https://api.openai.com",
       ...(isDev ? ["ws://localhost:*", "http://localhost:*"] : []),
     ],
-    "frame-src": [firebaseAuthOrigin, "https://accounts.google.com"],
+    // Google Sign-In (popup de Firebase) y reCAPTCHA Enterprise de App Check.
+    "frame-src": [
+      firebaseAuthOrigin,
+      "https://accounts.google.com",
+      "https://www.google.com",
+      "https://recaptcha.google.com",
+    ],
     "manifest-src": ["'self'"],
     "object-src": ["'none'"],
     "base-uri": ["'none'"],
