@@ -25,10 +25,12 @@ export function askStructured<S extends z.ZodType>(opts: StructuredRequest<S>): 
 }
 
 /**
- * Empaqueta texto del usuario como DATOS para el prompt (defensa contra prompt injection):
- * se quitan etiquetas que intenten cerrar el bloque y se recorta la longitud.
+ * Empaqueta texto del usuario como DATOS para el prompt (defensa contra prompt injection).
+ * Todos los "<" y ">" se convierten en comillas angulares (‹ ›): así es imposible cerrar
+ * el bloque o rearmar una etiqueta, sin importar cómo se anide (CodeQL
+ * js/incomplete-multi-character-sanitization). Se recorta la longitud.
  */
 export function userData(tag: string, value: string, max = 4000): string {
-  const clean = value.slice(0, max).replace(/<\/?[a-z_]+>/gi, "");
+  const clean = value.slice(0, max).replace(/</g, "‹").replace(/>/g, "›");
   return `<${tag}>\n${clean}\n</${tag}>`;
 }
