@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { gsap, reducedMotion, useGSAP } from "@/lib/motion";
 import { t } from "@/lib/i18n/es-MX";
+import { isPrivate } from "@/lib/ai/mode";
+import { installOnDeviceStt, LocalRecognizer, onDeviceSttStatus } from "@/lib/voice/local-speech";
 
 /**
  * Grabar sueño con un solo toque (RF-05). Pantalla oscura, botón enorme.
@@ -22,6 +24,45 @@ export function DreamRecorder({ autoStart, onText }: { autoStart?: boolean; onTe
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const started = useRef(false);
   const scope = useRef<HTMLDivElement>(null);
+  const localRec = useRef<LocalRecognizer | null>(null);
+  const unmounted = useRef(false);
+  const dictado = useRef<string[]>([]);
+  const [interim, setInterim] = useState("");
+  const [sinDictado, setSinDictado] = useState(false);
+
+  /** Modo privado (D-06): dictado en el dispositivo; el audio nunca sale del celular. */
+  async function startLocal() {
+    let status = await onDeviceSttStatus();
+    if (status === "descargable") status = (await installOnDeviceStt()) ? "disponible" : "no-disponible";
+    if (status !== "disponible") {
+      setSinDictado(true);
+      setState("idle");
+      return;
+    }
+    dictado.current = [];
+    const rec = new LocalRecognizer({
+      onFinal: (txt) => txt && dictado.current.push(txt),
+      onInterim: setInterim,
+      onError: () => setState("error"),
+    });
+    if (!rec.start()) {
+      setSinDictado(true);
+      return;
+    }
+    localRec.current = rec;
+    setState("recording");
+    timerRef.current = setTimeout(stopLocal, MAX_MS);
+  }
+
+  function stopLocal() {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    localRec.current?.stop();
+    localRec.current = null;
+    setInterim("");
+    setState("idle");
+    const texto = dictado.current.join(" ").trim();
+    if (texto) onText(texto);
+  }
 
   // Mientras graba: anillos que se expanden y barras de "ondas" que laten.
   useGSAP(
@@ -38,6 +79,7 @@ export function DreamRecorder({ autoStart, onText }: { autoStart?: boolean; onTe
   );
 
   async function start() {
+    if (isPrivate()) return startLocal();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       const mime = pickMime();
@@ -46,6 +88,7 @@ export function DreamRecorder({ autoStart, onText }: { autoStart?: boolean; onTe
       rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       rec.onstop = async () => {
         stream.getTracks().forEach((tr) => tr.stop());
+        if (unmounted.current) return; // salió de la página: no se envía nada
         if (timerRef.current) clearTimeout(timerRef.current);
         setState("sending");
         try {
@@ -73,6 +116,7 @@ export function DreamRecorder({ autoStart, onText }: { autoStart?: boolean; onTe
   }
 
   function stop() {
+    if (localRec.current) return stopLocal();
     if (recRef.current?.state === "recording") recRef.current.stop();
   }
 
@@ -86,7 +130,15 @@ export function DreamRecorder({ autoStart, onText }: { autoStart?: boolean; onTe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart]);
 
-  useEffect(() => () => stop(), []);
+  // Al salir de la página: apagar micrófono sin guardar nada.
+  useEffect(
+    () => () => {
+      unmounted.current = true;
+      localRec.current?.stop();
+      if (recRef.current?.state === "recording") recRef.current.stop();
+    },
+    [],
+  );
 
   return (
     <div ref={scope} className="flex flex-col items-center gap-4 py-4">
@@ -123,6 +175,12 @@ export function DreamRecorder({ autoStart, onText }: { autoStart?: boolean; onTe
         )}
       </button>
       </div>
+      {interim && <p className="max-w-md text-center text-sm italic text-muted">{interim}…</p>}
+      {sinDictado && (
+        <p role="status" className="max-w-md text-center text-sm text-muted">
+          Tu navegador no puede dictar sin enviar tu voz a internet. Para proteger tu privacidad, escribe tu sueño abajo.
+        </p>
+      )}
       <p aria-live="polite" className="text-sm text-muted">
         {state === "recording" ? t.diario.grabando : state === "sending" ? t.diario.transcribiendo : state === "error" ? t.comun.error : t.inicio.grabar}
       </p>

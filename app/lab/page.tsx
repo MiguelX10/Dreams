@@ -7,14 +7,13 @@ import { Button, Card, Select } from "@/components/ui";
 import { createVad } from "@/lib/voice/vad";
 import { SessionPlayer } from "@/lib/voice/player";
 import { b64ToArrayBuffer, sendTurn } from "@/lib/voice/transport";
-import { connectRealtime, type RealtimeConnection } from "@/lib/voice/providers/realtime-client";
 import { percentile } from "@/lib/voice/metrics";
+import { isPrivate } from "@/lib/ai/mode";
 
 /**
- * Fase 0 — laboratorio de voz. Mide latencia (RNF-01), barge-in (RNF-02) y
- * permite comparar la opción A (realtime) con la B (pipeline).
+ * Fase 0 — laboratorio de voz. Mide latencia (RNF-01) y barge-in (RNF-02)
+ * del canal de voz del servidor (pipeline VAD → STT → clasificación → TTS con Gemini).
  */
-type Mode = "pipeline" | "realtime";
 type Sensitivity = "susurro" | "normal" | "estricto";
 
 export default function LabPage() {
@@ -26,7 +25,6 @@ export default function LabPage() {
 }
 
 function Lab() {
-  const [mode, setMode] = useState<Mode>("pipeline");
   const [sens, setSens] = useState<Sensitivity>("susurro");
   const [running, setRunning] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -35,7 +33,6 @@ function Lab() {
   const [bargeIns, setBargeIns] = useState<number[]>([]);
   const vadRef = useRef<MicVAD | null>(null);
   const playerRef = useRef<SessionPlayer | null>(null);
-  const rtRef = useRef<RealtimeConnection | null>(null);
   const speechEndAt = useRef(0);
 
   const add = (m: string) => setLog((l) => [`${new Date().toLocaleTimeString()} ${m}`, ...l].slice(0, 200));
@@ -56,24 +53,14 @@ function Lab() {
             setBargeIns((b) => [...b, Math.round(performance.now() - t0 + 40)]);
             add("barge-in: voz cortada");
           }
-          if (rtRef.current) {
-            rtRef.current.interrupt();
-            rtRef.current.setMicOpen(true);
-          }
         },
         onMisfire: () => {
           setSpeaking(false);
-          rtRef.current?.setMicOpen(false);
           add("ruido corto descartado");
         },
         onSpeechEnd: async (audio) => {
           setSpeaking(false);
           speechEndAt.current = performance.now();
-          if (mode === "realtime") {
-            // Dejar la pista abierta un instante para que el modelo reciba el final.
-            setTimeout(() => rtRef.current?.setMicOpen(false), 400);
-            return;
-          }
           add(`voz detectada (${(audio.length / 16000).toFixed(1)} s) → enviando`);
           try {
             const r = await sendTurn(audio, { tecnica: "MILD" });
@@ -95,18 +82,6 @@ function Lab() {
     vadRef.current = vad;
     await vad.start();
 
-    if (mode === "realtime") {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      rtRef.current = await connectRealtime(stream, (ev) => {
-        if (ev.type === "output_audio_buffer.started" && speechEndAt.current) {
-          const lat = Math.round(performance.now() - speechEndAt.current);
-          setLatencies((l) => [...l, lat]);
-          add(`realtime: respuesta en ${lat} ms`);
-        }
-      });
-      add("realtime conectado");
-    }
-
     // Wake lock: mantener la pantalla encendida (Safari iOS, SRS §2.5).
     try {
       await navigator.wakeLock?.request("screen");
@@ -114,15 +89,13 @@ function Lab() {
       add("wake lock no disponible");
     }
     setRunning(true);
-    add(`escuchando (${mode}, ${sens})`);
+    add(`escuchando (${sens})`);
   }
 
   async function stop() {
     await vadRef.current?.destroy();
-    rtRef.current?.close();
     await playerRef.current?.close();
     vadRef.current = null;
-    rtRef.current = null;
     playerRef.current = null;
     setRunning(false);
     add("detenido");
@@ -131,14 +104,13 @@ function Lab() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-5">
       <h1 className="text-2xl font-semibold">Laboratorio de voz (Fase 0)</h1>
+      {isPrivate() && (
+        <p role="status" className="rounded-2xl bg-surface-2 p-3 text-sm text-muted">
+          El laboratorio mide el canal de voz del servidor, que solo existe en modo completo. Para usarlo, pon
+          NEXT_PUBLIC_AI_MODE=completo en .env.local y prueba solo con datos inventados (D-06).
+        </p>
+      )}
       <Card className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col text-sm">
-          <span className="text-muted">Canal</span>
-          <Select value={mode} disabled={running} onChange={(e) => setMode(e.target.value as Mode)}>
-            <option value="pipeline">B · Pipeline STT → LLM → TTS</option>
-            <option value="realtime">A · Realtime voz a voz</option>
-          </Select>
-        </label>
         <label className="flex flex-col text-sm">
           <span className="text-muted">Sensibilidad VAD</span>
           <Select value={sens} disabled={running} onChange={(e) => setSens(e.target.value as Sensitivity)}>
@@ -147,7 +119,7 @@ function Lab() {
             <option value="estricto">Estricto (ronquidos)</option>
           </Select>
         </label>
-        <Button big onClick={running ? stop : start}>
+        <Button big onClick={running ? stop : start} disabled={isPrivate()}>
           {running ? "Detener" : "Iniciar"}
         </Button>
         <span aria-live="polite" className={`ml-auto h-4 w-4 rounded-full ${speaking ? "bg-accent" : "bg-surface-2"}`} title="Voz detectada" />

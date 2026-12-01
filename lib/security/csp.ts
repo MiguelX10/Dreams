@@ -3,7 +3,7 @@
  *
  * - Scripts solo con nonce + 'strict-dynamic' (bloquea XSS por inyección de <script>).
  * - 'wasm-unsafe-eval' es necesario para Silero VAD (onnxruntime-web en WebAssembly).
- * - connect-src limitado a Firebase y al proveedor de voz realtime.
+ * - connect-src limitado a nuestro origen y a Firebase (la IA se llama solo desde el servidor).
  */
 export function buildCsp(nonce: string, opts: { isDev: boolean; authDomain?: string }): string {
   const { isDev, authDomain } = opts;
@@ -29,8 +29,6 @@ export function buildCsp(nonce: string, opts: { isDev: boolean; authDomain?: str
       "https://*.firebaseio.com",
       "wss://*.firebaseio.com",
       firebaseAuthOrigin,
-      // Canal de voz realtime (opción A): intercambio SDP de WebRTC con token efímero.
-      "https://api.openai.com",
       ...(isDev ? ["ws://localhost:*", "http://localhost:*"] : []),
     ],
     // Google Sign-In (popup de Firebase) y reCAPTCHA Enterprise de App Check.

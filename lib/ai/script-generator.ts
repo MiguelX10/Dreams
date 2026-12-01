@@ -1,9 +1,11 @@
 import "server-only";
 import { z } from "zod";
-import { askStructured, userData } from "@/lib/ai/claude";
+import { askStructured, userData } from "@/lib/ai/llm";
 import { PROMPT_VERSION, SAFETY_RULES, TECHNIQUE_GUIDES } from "@/lib/ai/prompts";
 import { fallbackScript } from "@/lib/ai/prompts/fallback-scripts";
 import type { Tecnica } from "@/lib/types";
+import { isPrivate } from "@/lib/ai/mode";
+import { personalizeScript } from "@/lib/ai/personalize";
 
 /** Guion de la sesión (RF-12): segmentos cortos con pausas, para narrar con TTS. */
 export const GuionSchema = z.object({
@@ -47,20 +49,28 @@ ${TECHNIQUE_GUIDES[input.wbtb.siguiente]}`
       : ""
   }`;
 
-  const prompt = `Escribe el guion para una sesión de ${input.duracionMin} minutos (suma de lectura + pausas).
+  // Modo privado: la IA solo recibe datos genéricos; la personalización se hace aquí (D-06).
+  const privado = isPrivate();
+  const prompt = privado
+    ? `Escribe el guion para una sesión de ${input.duracionMin} minutos (suma de lectura + pausas).
+Nivel de la persona: ${input.nivel}. Guion genérico: no uses nombres ni detalles personales.`
+    : `Escribe el guion para una sesión de ${input.duracionMin} minutos (suma de lectura + pausas).
 Nivel de la persona: ${input.nivel}.
 Usa su nombre una o dos veces como máximo. Integra sus dream signs y objetivos de forma natural.
 
 ${userData("datos_usuario", `nombre: ${input.nombre}
 objetivos: ${input.objetivos.join("; ") || "(sin objetivos)"}
 dream signs: ${input.dreamSigns.join("; ") || "(aún no hay)"}`, 1500)}`;
+  const personal = { nombre: input.nombre, objetivos: input.objetivos, dreamSigns: input.dreamSigns };
 
   try {
     const { data, costUsd } = await askStructured({ system, prompt, schema: GuionSchema, effort: "medium", maxTokens: 12_000 });
-    return { guion: { ...data, version: PROMPT_VERSION, origen: "ia" }, costUsd };
+    const segmentos = privado ? personalizeScript(data.segmentos, personal) : data.segmentos;
+    return { guion: { ...data, segmentos, version: PROMPT_VERSION, origen: "ia" }, costUsd };
   } catch (err) {
     // Si la IA falla, la sesión no se cae: guion pre-escrito (RNF-08, RF-16).
     console.error("[script] usando respaldo:", err instanceof Error ? err.message : "error");
-    return { guion: fallbackScript(input.tecnica, input.duracionMin), costUsd: 0 };
+    const g = fallbackScript(input.tecnica, input.duracionMin);
+    return { guion: { ...g, segmentos: personalizeScript(g.segmentos, personal) }, costUsd: 0 };
   }
 }

@@ -52,10 +52,13 @@ export default function PrivacidadPage() {
 
       <h2 className="mt-6 mb-2 text-xl font-medium">5. Transferencias y encargados</h2>
       <p>
-        Para operar usamos encargados que tratan datos por nuestra cuenta: Google Firebase (autenticación y base de datos),
-        Anthropic (generación de texto) y OpenAI (transcripción y voz). Se configuran, cuando el proveedor lo permite, sin
-        retención para entrenamiento. No vendemos ni compartimos tus datos con terceros para publicidad.
+        Usamos Google Firebase (autenticación y base de datos) como encargado. Para la inteligencia artificial, Oneiro
+        funciona en <strong>modo privado</strong>: la voz del guía y el reconocimiento de tu voz ocurren en tu propio
+        dispositivo, y tu diario se analiza en nuestro servidor. Al proveedor de IA (Google Gemini) solo le enviamos datos
+        genéricos, como la técnica y la duración de la sesión, nunca tu nombre, tus sueños ni tu voz.
       </p>
+      <p className="mt-2">No vendemos ni compartimos tus datos con terceros para publicidad.</p>
+      <p className="mt-2">Oneiro es solo para personas mayores de 18 años.</p>
 
       <h2 className="mt-6 mb-2 text-xl font-medium">6. Derechos ARCO y revocación</h2>
       <p>Puedes ejercer tus derechos de Acceso, Rectificación, Cancelación y Oposición directamente en la app:</p>

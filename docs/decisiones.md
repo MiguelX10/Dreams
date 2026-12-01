@@ -24,6 +24,27 @@ Cómo medir: entra a `/lab`, elige el canal y la sensibilidad, y corre el set de
 
 **Cómo se aplica en tres capas:** la pantalla `/entrar` solo ofrece Google; la API (`requireUser`) rechaza cualquier token cuyo `sign_in_provider` no sea `google.com`; y las reglas de Firestore/Storage exigen lo mismo. Si alguien activara otro proveedor en la consola por error, seguiría sin poder usar la app.
 
+## D-06 · IA gratis con Gemini sin exponer datos personales
+
+**Decisión (01/12/2026):** usar el plan gratuito de Gemini sin facturación. En ese plan Google puede usar lo enviado para mejorar sus productos y personas pueden revisarlo, y sus términos piden no enviar información personal o sensible. Por eso la app tiene dos modos (`NEXT_PUBLIC_AI_MODE`):
+
+| | **privado** (por defecto) | **completo** (solo pruebas) |
+| --- | --- | --- |
+| Voz del guía | Voz del dispositivo (`speechSynthesis`) | Gemini TTS |
+| Escuchar al usuario | Reconocimiento en el dispositivo (`processLocally`); si el navegador solo puede en la nube, no se usa | VAD local + audio del segmento a Gemini |
+| Guion | Gemini recibe solo técnica, duración y nivel; nombre, objetivos y dream signs se insertan en nuestro servidor | Gemini con datos seudonimizados |
+| Análisis del sueño | Reglas locales en el servidor | Gemini con nombres, correos, teléfonos y números censurados y restaurados al volver |
+| Respuestas en vivo | Reglas locales y frases pre-escritas | Gemini con la transcripción censurada |
+| Aviso en pantalla | No hace falta | Banner fijo de “modo de prueba” |
+
+**Garantías en el servidor:** en modo privado las rutas que reciben audio (`/api/voice/turn`, `/api/voice/tts`, `/api/dreams/transcribe`, `/api/token`) responden 403, así que aunque alguien modifique el navegador no puede mandar audio a un proveedor.
+
+**Límite honesto de la censura:** protege la identidad, no el contenido del sueño ni la voz. Por eso el modo completo es solo para pruebas con datos inventados.
+
+**Para mejorar calidad sin exponer datos más adelante:** activar facturación (`GEMINI_TIER=paid`) o un modelo abierto auto-hospedado.
+
+**Proveedores eliminados:** se quitaron Anthropic y OpenAI (código, dependencias, la ruta `/api/token` del canal realtime y `api.openai.com` de la CSP). Gemini es el único proveedor. Si en la Fase 0 se quiere comparar un canal realtime, la alternativa es Gemini Live con tokens efímeros.
+
 ## D-02 · Los datos sensibles se cifran en la aplicación
 
 Firestore ya cifra en reposo, pero el diario, las transcripciones, el guion, el nombre y los objetivos se cifran además con AES-256-GCM y una llave por usuario (HKDF). Así ni un administrador con acceso a la consola puede leer el diario (SEG-10). Costo: no se puede buscar por texto en la base; la búsqueda (RF-10) se hace en el servidor tras descifrar.

@@ -1,7 +1,10 @@
 import "server-only";
 import { z } from "zod";
-import { askStructured, userData } from "@/lib/ai/claude";
+import { askStructured, userData } from "@/lib/ai/llm";
 import { SAFETY_RULES } from "@/lib/ai/prompts";
+import { isPrivate } from "@/lib/ai/mode";
+import { analyzeLocal } from "@/lib/ai/local-analysis";
+import { redact, restoreDeep } from "@/lib/ai/redact";
 
 /** Análisis de un sueño (RF-07): título, resumen, emociones y etiquetas. Sin interpretaciones (BIE-03). */
 export const AnalisisSchema = z.object({
@@ -12,7 +15,11 @@ export const AnalisisSchema = z.object({
 });
 export type Analisis = z.infer<typeof AnalisisSchema>;
 
-export async function analyzeDream(texto: string): Promise<{ analisis: Analisis; costUsd: number }> {
+export async function analyzeDream(texto: string, known: string[] = []): Promise<{ analisis: Analisis; costUsd: number }> {
+  // Modo privado: el texto del sueño nunca sale de nuestro servidor (D-06).
+  if (isPrivate()) return { analisis: analyzeLocal(texto), costUsd: 0 };
+  // Modo completo: se envía seudonimizado y se restaura al volver.
+  const r = redact(texto, known);
   const system = `${SAFETY_RULES}
 
 Analizas entradas de un diario de sueños. Devuelve:
@@ -24,15 +31,16 @@ No des significados simbólicos ni consejos.`;
   try {
     const { data, costUsd } = await askStructured({
       system,
-      prompt: userData("sueno", texto, 8000),
+      prompt: userData("sueno", r.text, 8000),
       schema: AnalisisSchema,
       effort: "low",
       maxTokens: 2000,
     });
+    const restored = restoreDeep(data, r.restore);
     const clean = (xs: string[]) => [...new Set(xs.map((x) => x.trim().toLowerCase()).filter(Boolean))];
-    return { analisis: { ...data, emociones: clean(data.emociones), etiquetas: clean(data.etiquetas) }, costUsd };
+    return { analisis: { ...restored, emociones: clean(restored.emociones), etiquetas: clean(restored.etiquetas) }, costUsd };
   } catch {
-    return { analisis: fallbackAnalysis(texto), costUsd: 0 };
+    return { analisis: analyzeLocal(texto), costUsd: 0 };
   }
 }
 

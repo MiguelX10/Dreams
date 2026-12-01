@@ -1,5 +1,5 @@
 import { analyzeDream } from "@/lib/ai/dream-analysis";
-import { createDream, listDreams, recordMetric } from "@/lib/server/repo";
+import { createDream, getUsuario, listDreams, recordMetric } from "@/lib/server/repo";
 import { guard } from "@/lib/security/guard";
 import { handle, json, readJson } from "@/lib/security/http";
 import { rateLimit } from "@/lib/security/rate-limit";
@@ -33,7 +33,9 @@ export const POST = handle(async (req: Request) => {
   const user = await guard(req);
   const input = await readJson(req, DreamInput);
   await rateLimit(user.uid, "llm");
-  const { analisis, costUsd } = await analyzeDream(input.texto);
+  const perfil = await getUsuario(user.uid);
+  // El nombre del usuario se censura si el texto llega a enviarse a la IA (modo completo).
+  const { analisis, costUsd } = await analyzeDream(input.texto, perfil?.nombre ? [perfil.nombre] : []);
   const id = await createDream(user.uid, input, {
     titulo: input.titulo || analisis.titulo,
     resumen: analisis.resumen,

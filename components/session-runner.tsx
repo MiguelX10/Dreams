@@ -10,7 +10,10 @@ import { pauseMultiplier, voiceGain } from "@/lib/voice/fade";
 import { SessionPlayer, type Ambiente } from "@/lib/voice/player";
 import { initialState, progress, reduce, type Accion } from "@/lib/voice/session-state";
 import { TtsCache } from "@/lib/voice/tts-cache";
-import { b64ToArrayBuffer, sendTurn } from "@/lib/voice/transport";
+import { b64ToArrayBuffer, sendIntent, sendTurn, type TurnResult } from "@/lib/voice/transport";
+import { isPrivate } from "@/lib/ai/mode";
+import { isEcho } from "@/lib/voice/echo";
+import { installOnDeviceStt, LocalRecognizer, onDeviceSttStatus, speakLocal, stopLocalSpeech, warmUpVoices } from "@/lib/voice/local-speech";
 import { createVad } from "@/lib/voice/vad";
 import { Breathing } from "@/components/motion/breathing";
 import { gsap, reducedMotion, useGSAP } from "@/lib/motion";
@@ -54,6 +57,43 @@ export function SessionRunner({ data }: { data: SessionData }) {
   const [fase, setFase] = useState<"sesion" | "esperando" | "alarma">("sesion");
   const alarmStop = useRef<(() => void) | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const privado = isPrivate();
+  const recRef = useRef<LocalRecognizer | null>(null);
+  const lastSpoken = useRef("");
+  const speakingLocal = useRef(false);
+  const [aviso, setAviso] = useState("");
+
+  /**
+   * Narra un texto. Modo privado: voz del dispositivo (nada sale a la red).
+   * Modo completo: audio generado en el servidor y precargado (RNF-08).
+   */
+  const narrate = useCallback(
+    async (texto: string, volume: number, source?: { seg: number } | { fijo: "calma" | "crisis"; linea: number }): Promise<"ended" | "stopped"> => {
+      lastSpoken.current = texto;
+      if (privado || !source) {
+        speakingLocal.current = true;
+        try {
+          return await speakLocal(texto, { volume, rate: stateRef.current.velocidad });
+        } finally {
+          speakingLocal.current = false;
+        }
+      }
+      const player = playerRef.current!;
+      const cache = cacheRef.current!;
+      const buf = await player.decode(await ("seg" in source ? cache.get(source.seg) : cache.fixed(source.fijo, source.linea)));
+      player.setVoiceLevel(volume);
+      return player.playVoice(buf);
+    },
+    [privado],
+  );
+
+  const bargeIn = useCallback(() => {
+    if (playerRef.current?.isSpeaking || speakingLocal.current) {
+      interrupted.current = true;
+      playerRef.current?.stopVoice(); // barge-in (RF-22)
+      stopLocalSpeech();
+    }
+  }, []);
 
   // Halo casi imperceptible que "respira" alrededor del botón central (ritmo de ~6 resp/min).
   useGSAP(
@@ -80,8 +120,6 @@ export function SessionRunner({ data }: { data: SessionData }) {
 
   // ---------- Bucle de narración ----------
   const runLoop = useCallback(async () => {
-    const player = playerRef.current!;
-    const cache = cacheRef.current!;
     let calmLine = 0;
     while (stateRef.current.modo !== "terminada") {
       const s = stateRef.current;
@@ -99,8 +137,7 @@ export function SessionRunner({ data }: { data: SessionData }) {
           continue;
         }
         try {
-          player.setVoiceLevel(0.8);
-          await player.playVoice(await player.decode(await cache.fixed(s.modo, calmLine)));
+          await narrate(lines[calmLine], 0.8, { fijo: s.modo, linea: calmLine });
         } catch {
           /* sin red: el texto sigue visible en pantalla */
         }
@@ -116,10 +153,8 @@ export function SessionRunner({ data }: { data: SessionData }) {
         continue;
       }
       try {
-        const buf = await player.decode(await cache.get(s.indice));
-        player.setVoiceLevel(voiceGain(progress(s)) * s.volumen);
         interrupted.current = false;
-        const r = await player.playVoice(buf);
+        const r = await narrate(seg.texto, voiceGain(progress(s)) * s.volumen, { seg: s.indice });
         if (r === "stopped" || interrupted.current) continue; // barge-in: se repite el segmento después
       } catch {
         setOffline(true);
@@ -134,47 +169,95 @@ export function SessionRunner({ data }: { data: SessionData }) {
       }
       if (same()) dispatch({ tipo: "siguiente" });
     }
-  }, [data.guion.segmentos, dispatch]);
+  }, [data.guion.segmentos, dispatch, narrate]);
 
   // ---------- Escucha activa ----------
+  /** Aplica la decisión del servidor (comando, calma, crisis o respuesta). */
+  const handleResult = useCallback(
+    async (r: Pick<TurnResult, "accion" | "comando" | "ajuste" | "texto" | "audioB64">) => {
+      if (r.accion === "crisis") {
+        setHelpline(true);
+        dispatch({ tipo: "crisis" });
+        return;
+      }
+      if (r.accion === "calma") {
+        dispatch({ tipo: "calma" });
+        return;
+      }
+      if (r.accion !== "nada" && r.texto) {
+        const vol = Math.max(0.35, voiceGain(progress(stateRef.current)) * stateRef.current.volumen);
+        if (r.audioB64 && playerRef.current) {
+          playerRef.current.setVoiceLevel(vol);
+          await playerRef.current.playVoice(await playerRef.current.decode(b64ToArrayBuffer(r.audioB64)));
+        } else {
+          await narrate(r.texto, vol);
+        }
+      }
+      if (r.accion === "comando" && r.comando) {
+        dispatch({ tipo: "comando", comando: r.comando as never });
+        if (r.comando === "terminar") void end("completada");
+      } else if (r.ajuste === "mas-lento") {
+        dispatch({ tipo: "comando", comando: "mas-lento" });
+      } else if (r.ajuste === "pausar") {
+        dispatch({ tipo: "comando", comando: "pausar" });
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dispatch, narrate],
+  );
+
+  /** Modo privado: reconocimiento en el dispositivo; solo el TEXTO va a nuestro servidor. */
+  const startLocalListening = useCallback(async () => {
+    let status = await onDeviceSttStatus();
+    if (status === "descargable") status = (await installOnDeviceStt()) ? "disponible" : "no-disponible";
+    if (status !== "disponible") {
+      setAviso("Tu navegador no puede reconocer voz sin internet. La guía sigue sin escucha activa.");
+      return;
+    }
+    const rec = new LocalRecognizer({
+      onSpeechStart: () => {
+        setEscuchando(true);
+        bargeIn();
+      },
+      onFinal: async (texto) => {
+        setEscuchando(false);
+        // Filtro de eco: ignorar lo que el micrófono capta de la propia voz del guía.
+        if (!texto || isEcho(texto, lastSpoken.current)) return;
+        try {
+          await handleResult(await sendIntent(texto, data.id));
+          setOffline(false);
+        } catch {
+          setOffline(!navigator.onLine);
+        } finally {
+          waitAbort.current?.abort();
+        }
+      },
+      onError: () => {
+        setMicOn(false);
+        setAviso("No pude usar el micrófono. La guía sigue sin escucha activa.");
+      },
+    });
+    if (rec.start()) {
+      recRef.current = rec;
+      setMicOn(true);
+    }
+  }, [bargeIn, data.id, handleResult]);
+
+  /** Modo completo: VAD local + segmento de audio al servidor (pipeline). */
   const startListening = useCallback(async () => {
-    const player = playerRef.current!;
+    if (privado) return startLocalListening();
     const vad = await createVad(
       {
         onSpeechStart: () => {
           setEscuchando(true);
-          if (player.isSpeaking) {
-            interrupted.current = true;
-            player.stopVoice(); // barge-in (RF-22)
-          }
+          bargeIn();
         },
         onMisfire: () => setEscuchando(false),
         onSpeechEnd: async (audio) => {
           setEscuchando(false);
           try {
-            const r = await sendTurn(audio, { sesionId: data.id, segmento: stateRef.current.indice });
+            await handleResult(await sendTurn(audio, { sesionId: data.id, segmento: stateRef.current.indice }));
             setOffline(false);
-            if (r.accion === "crisis") {
-              setHelpline(true);
-              dispatch({ tipo: "crisis" });
-              return;
-            }
-            if (r.accion === "calma") {
-              dispatch({ tipo: "calma" });
-              return;
-            }
-            if (r.audioB64 && r.accion !== "nada") {
-              player.setVoiceLevel(Math.max(0.35, voiceGain(progress(stateRef.current)) * stateRef.current.volumen));
-              await player.playVoice(await player.decode(b64ToArrayBuffer(r.audioB64)));
-            }
-            if (r.accion === "comando" && r.comando) {
-              dispatch({ tipo: "comando", comando: r.comando as never });
-              if (r.comando === "terminar") void end("completada");
-            } else if (r.ajuste === "mas-lento") {
-              dispatch({ tipo: "comando", comando: "mas-lento" });
-            } else if (r.ajuste === "pausar") {
-              dispatch({ tipo: "comando", comando: "pausar" });
-            }
           } catch {
             setOffline(!navigator.onLine);
           } finally {
@@ -187,8 +270,7 @@ export function SessionRunner({ data }: { data: SessionData }) {
     vadRef.current = vad;
     await vad.start();
     setMicOn(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.id, dispatch]);
+  }, [privado, startLocalListening, bargeIn, handleResult, data.id]);
 
   async function requestWakeLock() {
     try {
@@ -204,7 +286,12 @@ export function SessionRunner({ data }: { data: SessionData }) {
     await player.unlock();
     playerRef.current = player;
     cacheRef.current = new TtsCache(data.id);
-    void cacheRef.current.prefetchAll(total, setCargados);
+    if (privado) {
+      await warmUpVoices();
+      setCargados(total); // nada que descargar: la voz es del dispositivo
+    } else {
+      void cacheRef.current.prefetchAll(total, setCargados);
+    }
     await player.startAmbient(data.ambiente);
     await requestWakeLock();
     setStarted(true);
@@ -232,6 +319,8 @@ export function SessionRunner({ data }: { data: SessionData }) {
   }
 
   async function stopListening() {
+    recRef.current?.stop();
+    recRef.current = null;
     await vadRef.current?.destroy();
     vadRef.current = null;
     setMicOn(false);
@@ -242,6 +331,7 @@ export function SessionRunner({ data }: { data: SessionData }) {
     alarmStop.current?.();
     await stopListening();
     playerRef.current?.stopVoice(true);
+    stopLocalSpeech();
     playerRef.current?.setAmbientLevel(0, 3);
     await new Promise((r) => setTimeout(r, 1500));
     await playerRef.current?.close();
@@ -325,6 +415,8 @@ export function SessionRunner({ data }: { data: SessionData }) {
       stateRef.current = { ...stateRef.current, modo: "terminada" };
       waitAbort.current?.abort();
       void vadRef.current?.destroy();
+      recRef.current?.stop();
+      stopLocalSpeech();
       void playerRef.current?.close();
       void wakeRef.current?.release().catch(() => undefined);
     },
@@ -356,6 +448,7 @@ export function SessionRunner({ data }: { data: SessionData }) {
       </div>
 
       {offline && <p className="mt-3 text-center text-xs">{t.sesion.sinConexion}</p>}
+      {aviso && <p className="mt-3 text-center text-xs">{aviso}</p>}
 
       {fase !== "sesion" && data.wbtb && (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">

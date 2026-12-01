@@ -4,7 +4,8 @@ import { DEFAULT_PREFS, getSession, getUsuario } from "@/lib/server/repo";
 import { guard } from "@/lib/security/guard";
 import { handle, HttpError, readJson } from "@/lib/security/http";
 import { rateLimit } from "@/lib/security/rate-limit";
-import { speechSeconds, synthesize } from "@/lib/voice/providers/openai";
+import { speechSeconds, synthesize } from "@/lib/voice/providers/speech";
+import { isPrivate } from "@/lib/ai/mode";
 
 export const maxDuration = 30;
 
@@ -19,6 +20,8 @@ const Body = z.union([
 ]);
 
 export const POST = handle(async (req: Request) => {
+  // Modo privado (D-06): el audio nunca se envía a un proveedor de IA.
+  if (isPrivate()) throw new HttpError(403, "No disponible en modo privado");
   const user = await guard(req);
   const body = await readJson(req, Body);
 
@@ -34,8 +37,8 @@ export const POST = handle(async (req: Request) => {
 
   await rateLimit(user.uid, "voz", speechSeconds(texto));
   const perfil = await getUsuario(user.uid);
-  const audio = await synthesize(texto, perfil?.preferencias ?? DEFAULT_PREFS, req.signal);
-  return new Response(audio, {
-    headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, no-store" },
+  const voz = await synthesize(texto, perfil?.preferencias ?? DEFAULT_PREFS, req.signal);
+  return new Response(voz.audio, {
+    headers: { "Content-Type": voz.mime, "Cache-Control": "private, no-store" },
   });
 });

@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+// Estas pruebas cubren el modo "completo" (IA en el proveedor); el modo privado se prueba en privacy-mode.test.ts.
+process.env.NEXT_PUBLIC_AI_MODE = "completo";
 
 // Función normal (no vi.fn): en Vitest 5 un vi.fn que lanza marca la prueba como fallida
 // aunque el código bajo prueba atrape el error, y aquí queremos probar justo ese respaldo.
@@ -15,7 +17,7 @@ const askStructured = {
     };
   },
 };
-vi.mock("@/lib/ai/claude", () => ({
+vi.mock("@/lib/ai/llm", () => ({
   askStructured: (a: { system: string; prompt: string }) => {
     calls.push(a);
     return impl(a);
@@ -24,7 +26,7 @@ vi.mock("@/lib/ai/claude", () => ({
 }));
 
 const { generateScript } = await import("@/lib/ai/script-generator");
-const { respond, commandReply } = await import("@/lib/ai/responder");
+const { respond, commandReply, localReply } = await import("@/lib/ai/responder");
 const { analyzeDream } = await import("@/lib/ai/dream-analysis");
 
 beforeEach(() => {
@@ -66,6 +68,13 @@ describe("respuesta en vivo (RF-20, RF-21)", () => {
     const r = await respond({ transcripcion: "mmm la casa", local, tecnica: "MILD", ultimoSegmento: "" });
     expect(r.respuesta.responder).toBe(false);
     expect(r.respuesta.texto).toBe("");
+  });
+  it("respuestas locales sin IA (modo privado)", () => {
+    expect(localReply({ tipo: "estado", estado: "no-puedo-dormir", confianza: 1, requiereLLM: false }).ajuste).toBe("relajacion-corporal");
+    expect(localReply({ tipo: "estado", estado: "estoy-sonando", confianza: 1, requiereLLM: false }).texto).toMatch(/manos/);
+    expect(localReply({ tipo: "pregunta", confianza: 1, requiereLLM: true }).responder).toBe(true);
+    expect(localReply({ tipo: "habla-dormida", confianza: 1, requiereLLM: true }).responder).toBe(false);
+    expect(localReply({ tipo: "ruido", confianza: 1, requiereLLM: false }).tipo).toBe("ruido");
   });
   it("respuestas fijas a comandos", () => {
     expect(commandReply("mas-lento")).toMatch(/despacio/);

@@ -6,7 +6,8 @@ import { guard } from "@/lib/security/guard";
 import { handle, HttpError, json, readAudio } from "@/lib/security/http";
 import { rateLimit } from "@/lib/security/rate-limit";
 import { Tecnica, type TipoEvento } from "@/lib/types";
-import { speechSeconds, synthesize, transcribe } from "@/lib/voice/providers/openai";
+import { speechSeconds, synthesize, transcribe } from "@/lib/voice/providers/speech";
+import { isPrivate } from "@/lib/ai/mode";
 
 export const maxDuration = 30;
 
@@ -19,6 +20,8 @@ const MAX_AUDIO_BYTES = 16000 * 2 * 30 + 44; // 30 s de WAV 16 kHz mono
  */
 export const POST = handle(async (req: Request) => {
   const t0 = Date.now();
+  // Modo privado (D-06): el audio nunca se envía a un proveedor de IA.
+  if (isPrivate()) throw new HttpError(403, "No disponible en modo privado");
   const url = new URL(req.url);
   const user = await guard(req);
   const perfil = await getUsuario(user.uid);
@@ -76,10 +79,12 @@ export const POST = handle(async (req: Request) => {
   }
 
   let audioB64: string | undefined;
+  let audioMime: string | undefined;
   if (texto) {
     await rateLimit(user.uid, "voz", speechSeconds(texto));
-    const audio = await synthesize(texto, { ...prefs, velocidad: Math.min(prefs.velocidad, 0.95) }, req.signal);
-    audioB64 = Buffer.from(audio).toString("base64");
+    const voz = await synthesize(texto, { ...prefs, velocidad: Math.min(prefs.velocidad, 0.95) }, req.signal);
+    audioB64 = Buffer.from(voz.audio).toString("base64");
+    audioMime = voz.mime;
   }
 
   const latencia = Date.now() - t0;
@@ -97,6 +102,7 @@ export const POST = handle(async (req: Request) => {
     ajuste,
     texto,
     audioB64,
+    audioMime,
     showHelpline,
     latenciaServidorMs: latencia,
   });
