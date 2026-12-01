@@ -65,7 +65,7 @@ Marca cada punto cuando lo hagas.
 ### GitHub
 
 - [ ] **Settings → Code security**: activar *Secret scanning* y *Push protection* y *Dependabot alerts*.
-- [ ] (Opcional) *Code scanning* con CodeQL: gratis si el repo es público, de pago (Advanced Security) si es privado. Al activarlo, reactiva los disparadores en `.github/workflows/codeql.yml`.
+- [ ] *Code scanning* con CodeQL (gratis en repos públicos; el workflow ya está en `.github/workflows/codeql.yml`).
 - [ ] **Branch protection en `main`**: exigir PR, revisión y que pasen los checks de CI. (En repos privados requiere GitHub Pro/Team; si no, es una regla de equipo).
 - [ ] 2FA activado en tu cuenta.
 
