@@ -9,6 +9,7 @@ import { SessionPlayer } from "@/lib/voice/player";
 import { b64ToArrayBuffer, sendTurn } from "@/lib/voice/transport";
 import { connectRealtime, type RealtimeConnection } from "@/lib/voice/providers/realtime-client";
 import { percentile } from "@/lib/voice/metrics";
+import { isPrivate } from "@/lib/ai/mode";
 
 /**
  * Fase 0 — laboratorio de voz. Mide latencia (RNF-01), barge-in (RNF-02) y
@@ -131,6 +132,12 @@ function Lab() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-5">
       <h1 className="text-2xl font-semibold">Laboratorio de voz (Fase 0)</h1>
+      {isPrivate() && (
+        <p role="status" className="rounded-2xl bg-surface-2 p-3 text-sm text-muted">
+          El laboratorio mide el canal de voz del servidor, que solo existe en modo completo. Para usarlo, pon
+          NEXT_PUBLIC_AI_MODE=completo en .env.local y prueba solo con datos inventados (D-06).
+        </p>
+      )}
       <Card className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col text-sm">
           <span className="text-muted">Canal</span>

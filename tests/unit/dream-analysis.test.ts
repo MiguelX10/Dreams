@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/ai/claude", () => ({ askStructured: vi.fn(), userData: (t: string, v: string) => v }));
+vi.mock("@/lib/ai/llm", () => ({ askStructured: vi.fn(), userData: (t: string, v: string) => v }));
 const { fallbackAnalysis, recurringSigns } = await import("@/lib/ai/dream-analysis");
 
 describe("dream signs (RF-08)", () => {

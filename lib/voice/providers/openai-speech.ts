@@ -30,7 +30,7 @@ const TONE_INSTRUCTIONS: Record<PreferenciasVoz["tono"], string> = {
   motivador: "Habla en español de México, en voz baja pero con un tono animado y cálido, sin prisa.",
 };
 
-export async function transcribe(audio: Uint8Array, mime: string, signal?: AbortSignal): Promise<{ text: string }> {
+export async function transcribeOpenAI(audio: Uint8Array, mime: string, signal?: AbortSignal): Promise<{ text: string }> {
   const form = new FormData();
   const ext = mime.split("/")[1] ?? "wav";
   form.append("file", new Blob([audio.slice()], { type: mime }), `voz.${ext}`);
@@ -51,7 +51,7 @@ export async function transcribe(audio: Uint8Array, mime: string, signal?: Abort
   return { text: typeof data.text === "string" ? data.text.slice(0, 2000) : "" };
 }
 
-export async function synthesize(text: string, prefs: Pick<PreferenciasVoz, "voz" | "tono" | "velocidad">, signal?: AbortSignal): Promise<ArrayBuffer> {
+export async function synthesizeOpenAI(text: string, prefs: Pick<PreferenciasVoz, "voz" | "tono" | "velocidad">, signal?: AbortSignal): Promise<ArrayBuffer> {
   const res = await fetch(`${BASE}/audio/speech`, {
     method: "POST",
     headers: { Authorization: `Bearer ${key()}`, "Content-Type": "application/json" },

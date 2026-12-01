@@ -4,9 +4,10 @@ import { z } from "zod";
 const parse = vi.fn();
 vi.mock("@anthropic-ai/sdk", () => ({ default: class { beta = { messages: { parse } }; } }));
 vi.mock("@anthropic-ai/sdk/helpers/beta/zod", () => ({ betaZodOutputFormat: () => ({ type: "json_schema" }) }));
-vi.mock("@/lib/env", () => ({ env: () => ({ ANTHROPIC_API_KEY: "k", AI_MODEL: "claude-opus-5-5" }) }));
+vi.mock("@/lib/env", () => ({ env: () => ({ ANTHROPIC_API_KEY: "k", AI_MODEL: "claude-opus-5-5", AI_PROVIDER: "anthropic" }) }));
+vi.mock("@/lib/ai/providers/gemini", () => ({ askGemini: vi.fn() }));
 
-const { askStructured, userData } = await import("@/lib/ai/claude");
+const { askStructured, userData } = await import("@/lib/ai/llm");
 const schema = z.object({ ok: z.boolean() });
 const usage = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 

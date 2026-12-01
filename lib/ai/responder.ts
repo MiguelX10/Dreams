@@ -1,9 +1,10 @@
 import "server-only";
 import { z } from "zod";
-import { askStructured, userData } from "@/lib/ai/claude";
+import { askStructured, userData } from "@/lib/ai/llm";
 import { SAFETY_RULES, TECHNIQUE_GUIDES } from "@/lib/ai/prompts";
 import type { Clasificacion, Comando } from "@/lib/ai/classifier";
 import type { Tecnica, TipoEvento } from "@/lib/types";
+import { redact, restoreDeep } from "@/lib/ai/redact";
 
 /**
  * Respuesta en vivo durante la sesión (RF-18, RF-20).
@@ -33,6 +34,23 @@ export function commandReply(cmd: Comando): string {
   return COMMAND_REPLIES[cmd];
 }
 
+/**
+ * Respuesta local, sin IA (modo privado, D-06): estados y preguntas reciben frases
+ * tranquilas pre-escritas; habla dormida y ruido nunca reciben respuesta.
+ */
+export function localReply(local: Clasificacion): Respuesta {
+  if (local.tipo === "estado" && local.estado === "no-puedo-dormir") {
+    return { tipo: "estado", responder: true, texto: "Está bien. No hay prisa. Vamos a soltar el cuerpo, parte por parte, y a respirar despacio.", ajuste: "relajacion-corporal" };
+  }
+  if (local.tipo === "estado" && local.estado === "estoy-sonando") {
+    return { tipo: "estado", responder: true, texto: "Qué bien. Con calma. Mira tus manos y deja que el sueño siga.", ajuste: "ninguno" };
+  }
+  if (local.tipo === "pregunta") {
+    return { tipo: "pregunta", responder: true, texto: "Buena pregunta. Por ahora solo respira y sigue mi voz; mañana lo vemos con calma.", ajuste: "ninguno" };
+  }
+  return { tipo: local.tipo === "ruido" ? "ruido" : "habla-dormida", responder: false, texto: "", ajuste: "ninguno" };
+}
+
 export async function respond(input: {
   transcripcion: string;
   local: Clasificacion;
@@ -52,12 +70,13 @@ Decide si lo que dijo merece respuesta:
   Si dice que está soñando, susurra que mantenga la calma, se mire las manos y siga el sueño.
 Tus respuestas se leen en susurro: máximo 35 palabras.`;
 
+  const red = redact(input.transcripcion);
   const prompt = `Pre-clasificación local: ${input.local.tipo} (confianza ${input.local.confianza.toFixed(2)}).
 Último fragmento narrado: "${input.ultimoSegmento.slice(0, 300)}"
 
-${userData("transcripcion", input.transcripcion, 1000)}`;
+${userData("transcripcion", red.text, 1000)}`;
 
-  const { data, costUsd } = await askStructured({
+  const { data: raw, costUsd } = await askStructured({
     system,
     prompt,
     schema: RespuestaSchema,
@@ -65,6 +84,7 @@ ${userData("transcripcion", input.transcripcion, 1000)}`;
     maxTokens: 1500,
     signal: input.signal,
   });
+  const data = restoreDeep(raw, red.restore);
   // Defensa: si clasificó como dormido/ruido, nunca hablar.
   if (data.tipo === "habla-dormida" || data.tipo === "ruido") {
     return { respuesta: { ...data, responder: false, texto: "" }, costUsd };

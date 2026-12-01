@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { AuthProvider } from "@/components/auth-provider";
 import { ServiceWorker } from "@/components/service-worker";
 import { Starfield } from "@/components/motion/starfield";
+import { AiModeBanner } from "@/components/ai-mode-banner";
 import { t } from "@/lib/i18n/es-MX";
 import "./globals.css";
 
@@ -36,6 +37,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es-MX" className={`${geist.variable} ${fraunces.variable} sky h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans">
+        <AiModeBanner />
         <Starfield />
         <AuthProvider>{children}</AuthProvider>
         <ServiceWorker />

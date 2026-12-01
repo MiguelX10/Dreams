@@ -18,6 +18,7 @@ export interface TurnResult {
   ajuste?: string;
   texto: string;
   audioB64?: string;
+  audioMime?: string;
   showHelpline?: boolean;
   latenciaServidorMs: number;
 }
@@ -43,4 +44,16 @@ export function b64ToArrayBuffer(b64: string): ArrayBuffer {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
+}
+
+/** Modo privado: manda solo el TEXTO reconocido en el dispositivo a nuestro servidor. */
+export async function sendIntent(transcripcion: string, sesionId?: string): Promise<TurnResult> {
+  const res = await apiFetch("/api/voice/intent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcripcion: transcripcion.slice(0, 2000), ...(sesionId ? { sesionId } : {}) }),
+  });
+  const data = (await res.json()) as TurnResult & { error?: string };
+  if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
+  return data;
 }
