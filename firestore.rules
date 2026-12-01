@@ -10,8 +10,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Solo cuentas de Google (decisión D-05).
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == "google.com";
     }
 
     function isOwner(uid) {

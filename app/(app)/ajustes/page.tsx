@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { EmailAuthProvider, GoogleAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup } from "firebase/auth";
+import { GoogleAuthProvider, reauthenticateWithPopup } from "firebase/auth";
 import { useAuth } from "@/components/auth-provider";
 import { useProfile } from "@/components/onboarding-gate";
 import { Button, Card, ErrorText, Field, Heading, Input, Select, Toggle } from "@/components/ui";
@@ -20,7 +20,6 @@ export default function AjustesPage() {
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const [confirmacion, setConfirmacion] = useState("");
-  const [password, setPassword] = useState("");
   const [borrando, setBorrando] = useState(false);
 
   const flash = (m: string) => {
@@ -61,27 +60,19 @@ export default function AjustesPage() {
     URL.revokeObjectURL(url);
   }
 
-  const esPassword = user?.providerData.some((x) => x.providerId === "password");
-
   async function borrarCuenta() {
     if (confirmacion !== "BORRAR" || !user) return;
     setBorrando(true);
     setError("");
     try {
-      // Reautenticación obligatoria para una acción irreversible.
-      if (esPassword) {
-        await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email ?? "", password));
-      } else {
-        await reauthenticateWithPopup(user, new GoogleAuthProvider());
-      }
+      // Reautenticación con Google obligatoria para una acción irreversible.
+      await reauthenticateWithPopup(user, new GoogleAuthProvider());
       await user.getIdToken(true);
       await apiJson("/api/me", { method: "DELETE", body: JSON.stringify({ confirmacion: "BORRAR" }) });
       await logout();
     } catch {
       setError("No se pudo confirmar tu identidad o borrar la cuenta. Intenta de nuevo.");
       setBorrando(false);
-    } finally {
-      setPassword("");
     }
   }
 
@@ -149,12 +140,8 @@ export default function AjustesPage() {
         <h2 className="font-medium text-danger">{t.ajustes.borrarCuenta}</h2>
         <p className="text-sm text-muted">{t.ajustes.confirmarCuenta}</p>
         <Input value={confirmacion} onChange={(e) => setConfirmacion(e.target.value)} aria-label="Confirmación" autoComplete="off" />
-        {esPassword && (
-          <Field label="Tu contraseña">
-            <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-        )}
-        <Button variant="danger" disabled={confirmacion !== "BORRAR" || borrando || (esPassword && !password)} onClick={borrarCuenta}>
+        <p className="text-xs text-muted">Te pediremos confirmar con Google.</p>
+        <Button variant="danger" disabled={confirmacion !== "BORRAR" || borrando} onClick={borrarCuenta}>
           {borrando ? t.comun.cargando : t.ajustes.borrarCuenta}
         </Button>
       </Card>
