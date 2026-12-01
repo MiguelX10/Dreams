@@ -1,0 +1,15 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "suenos",
+      "fieldPath": "textoCifrado",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "eventos",
+      "fieldPath": "transcripcionCifrada",
+      "indexes": []
+    }
+  ]
+}

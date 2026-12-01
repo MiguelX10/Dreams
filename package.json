@@ -6,7 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-oneiro \"npm --prefix tests/rules test\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",

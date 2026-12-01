@@ -52,3 +52,6 @@ ui-debug.log
 # audio de prueba (puede contener voz real)
 tests/audio-fixtures/*
 !tests/audio-fixtures/README.md
+
+# dependencias de pruebas de reglas
+/tests/rules/node_modules

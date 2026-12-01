@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// Reglas de Cloud Storage (SEG-02, SEG-10).
+// Por defecto el audio crudo NO se guarda. Si el usuario da opt-in, la API
+// (Admin SDK) sube el archivo; el cliente nunca escribe directo en Storage.
+// El dueño puede descargar su propio audio; nadie más.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /usuarios/{uid}/audio/{file} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
