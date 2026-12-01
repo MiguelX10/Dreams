@@ -10,10 +10,11 @@
 
 // --- Voz (TTS) ---
 
-let cachedVoice: SpeechSynthesisVoice | null | undefined;
+let cachedVoice: SpeechSynthesisVoice | null = null;
 
 function pickVoice(): SpeechSynthesisVoice | null {
-  if (cachedVoice !== undefined) return cachedVoice;
+  // Solo se guarda una voz encontrada: Chrome carga la lista tarde y al principio viene vacía.
+  if (cachedVoice) return cachedVoice;
   const voices = typeof speechSynthesis !== "undefined" ? speechSynthesis.getVoices() : [];
   const es = voices.filter((v) => v.lang.toLowerCase().startsWith("es"));
   // Preferir español de México, voces locales (sin red) y las de mejor calidad.
@@ -29,19 +30,39 @@ export function localTtsAvailable(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-/** Espera a que el sistema cargue las voces (Chrome las carga de forma asíncrona). */
-export function warmUpVoices(): Promise<void> {
+/** Espera a que el sistema cargue las voces (Chrome puede tardar varios segundos). */
+export function warmUpVoices(timeoutMs = 6000): Promise<void> {
   if (!localTtsAvailable()) return Promise.resolve();
   if (speechSynthesis.getVoices().length) return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => resolve();
     speechSynthesis.addEventListener("voiceschanged", done, { once: true });
-    setTimeout(done, 1500);
+    setTimeout(done, timeoutMs);
   });
 }
 
-/** Dice un texto con la voz del dispositivo. Resuelve "stopped" si se interrumpe (barge-in). */
-export function speakLocal(text: string, opts: { volume?: number; rate?: number } = {}): Promise<"ended" | "stopped"> {
+/**
+ * Desbloquea la voz del navegador. DEBE llamarse de forma síncrona dentro del toque
+ * del usuario (antes de cualquier `await`): Chrome y Safari solo permiten hablar si
+ * hubo un gesto reciente. Tras una primera frase, el resto de la sesión queda permitida.
+ */
+export function primeLocalSpeech(): void {
+  if (!localTtsAvailable()) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(" ");
+  u.volume = 0;
+  speechSynthesis.speak(u);
+}
+
+let blocked = false;
+/** true si el navegador bloqueó la voz (falta de gesto del usuario). */
+export const localSpeechBlocked = () => blocked;
+
+/**
+ * Dice un texto con la voz del dispositivo. Resuelve "stopped" si se interrumpe
+ * (barge-in) y "blocked" si el navegador no permitió hablar.
+ */
+export function speakLocal(text: string, opts: { volume?: number; rate?: number } = {}): Promise<"ended" | "stopped" | "blocked"> {
   return new Promise((resolve) => {
     if (!localTtsAvailable()) return resolve("ended");
     const u = new SpeechSynthesisUtterance(text);
@@ -51,8 +72,17 @@ export function speakLocal(text: string, opts: { volume?: number; rate?: number 
     u.volume = Math.min(1, Math.max(0, opts.volume ?? 1));
     u.rate = Math.min(1.2, Math.max(0.5, (opts.rate ?? 1) * 0.85)); // un poco más lento para inducción
     u.pitch = 0.95;
-    u.onend = () => resolve("ended");
-    u.onerror = (e) => resolve(e.error === "interrupted" || e.error === "canceled" ? "stopped" : "ended");
+    u.onend = () => {
+      blocked = false;
+      resolve("ended");
+    };
+    u.onerror = (e) => {
+      if (e.error === "not-allowed") {
+        blocked = true;
+        return resolve("blocked");
+      }
+      resolve(e.error === "interrupted" || e.error === "canceled" ? "stopped" : "ended");
+    };
     speechSynthesis.speak(u);
   });
 }

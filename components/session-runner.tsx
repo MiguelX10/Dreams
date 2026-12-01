@@ -13,7 +13,7 @@ import { TtsCache } from "@/lib/voice/tts-cache";
 import { b64ToArrayBuffer, sendIntent, sendTurn, type TurnResult } from "@/lib/voice/transport";
 import { isPrivate } from "@/lib/ai/mode";
 import { isEcho } from "@/lib/voice/echo";
-import { installOnDeviceStt, LocalRecognizer, onDeviceSttStatus, speakLocal, stopLocalSpeech, warmUpVoices } from "@/lib/voice/local-speech";
+import { installOnDeviceStt, LocalRecognizer, onDeviceSttStatus, primeLocalSpeech, speakLocal, stopLocalSpeech, warmUpVoices } from "@/lib/voice/local-speech";
 import { createVad } from "@/lib/voice/vad";
 import { Breathing } from "@/components/motion/breathing";
 import { gsap, reducedMotion, useGSAP } from "@/lib/motion";
@@ -26,7 +26,7 @@ export interface SessionData {
   ambiente: Ambiente;
   velocidad: number;
   wbtb?: { horaAlarma: string; vigiliaMin: number; siguiente: string } | null;
-  guion: { titulo: string; segmentos: { texto: string; pausaSegundos: number }[] };
+  guion: { titulo: string; segmentos: { texto: string; pausaSegundos: number; personal?: boolean }[] };
 }
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -62,29 +62,46 @@ export function SessionRunner({ data }: { data: SessionData }) {
   const lastSpoken = useRef("");
   const speakingLocal = useRef(false);
   const [aviso, setAviso] = useState("");
+  const [vozBloqueada, setVozBloqueada] = useState(false);
 
   /**
-   * Narra un texto. Modo privado: voz del dispositivo (nada sale a la red).
-   * Modo completo: audio generado en el servidor y precargado (RNF-08).
+   * Narra un texto con la voz natural (audio del servidor, precargado, RNF-08).
+   * Frases personales, o si el servidor falla (sin red o sin cuota), la dice la voz
+   * del dispositivo para que nunca haya silencio ni salgan datos personales (D-06).
    */
   const narrate = useCallback(
-    async (texto: string, volume: number, source?: { seg: number } | { fijo: "calma" | "crisis"; linea: number }): Promise<"ended" | "stopped"> => {
+    async (texto: string, volume: number, source?: { seg: number } | { fijo: "calma" | "crisis"; linea: number }): Promise<"ended" | "stopped" | "blocked"> => {
       lastSpoken.current = texto;
-      if (privado || !source) {
+      const personal = source && "seg" in source ? Boolean(data.guion.segmentos[source.seg]?.personal) : false;
+      if (source && !personal) {
+        try {
+          const player = playerRef.current!;
+          const cache = cacheRef.current!;
+          const buf = await player.decode(await ("seg" in source ? cache.get(source.seg) : cache.fixed(source.fijo, source.linea)));
+          player.setVoiceLevel(volume);
+          return await player.playVoice(buf);
+        } catch {
+          setOffline(!navigator.onLine);
+          /* respaldo: voz del dispositivo */
+        }
+      }
+      {
         speakingLocal.current = true;
         try {
-          return await speakLocal(texto, { volume, rate: stateRef.current.velocidad });
+          const r = await speakLocal(texto, { volume, rate: stateRef.current.velocidad });
+          if (r === "blocked") {
+            // El navegador no dejó hablar: pausar y pedir un toque en vez de seguir en silencio.
+            setVozBloqueada(true);
+            dispatchRaw({ tipo: "comando", comando: "pausar" });
+            stateRef.current = reduce(stateRef.current, { tipo: "comando", comando: "pausar" });
+          }
+          return r;
         } finally {
           speakingLocal.current = false;
         }
       }
-      const player = playerRef.current!;
-      const cache = cacheRef.current!;
-      const buf = await player.decode(await ("seg" in source ? cache.get(source.seg) : cache.fixed(source.fijo, source.linea)));
-      player.setVoiceLevel(volume);
-      return player.playVoice(buf);
     },
-    [privado],
+    [data.guion.segmentos],
   );
 
   const bargeIn = useCallback(() => {
@@ -155,7 +172,7 @@ export function SessionRunner({ data }: { data: SessionData }) {
       try {
         interrupted.current = false;
         const r = await narrate(seg.texto, voiceGain(progress(s)) * s.volumen, { seg: s.indice });
-        if (r === "stopped" || interrupted.current) continue; // barge-in: se repite el segmento después
+        if (r === "stopped" || r === "blocked" || interrupted.current) continue; // barge-in o voz bloqueada: se repite después
       } catch {
         setOffline(true);
       }
@@ -214,15 +231,22 @@ export function SessionRunner({ data }: { data: SessionData }) {
       setAviso("Tu navegador no puede reconocer voz sin internet. La guía sigue sin escucha activa.");
       return;
     }
+    // El micrófono también capta las olas y la propia voz del guía por la bocina.
+    // Por eso NO se interrumpe con cualquier sonido: solo con palabras reales que
+    // no sean eco de lo que el guía acaba de decir.
+    const palabras = (texto: string) => texto.trim().split(/\s+/).filter(Boolean).length;
+    const esUsuario = (texto: string, minPalabras = 1) =>
+      palabras(texto) >= minPalabras && texto.trim().length >= 2 && !isEcho(texto, lastSpoken.current);
     const rec = new LocalRecognizer({
-      onSpeechStart: () => {
-        setEscuchando(true);
-        bargeIn();
+      onSpeechStart: () => setEscuchando(true),
+      onInterim: (texto) => {
+        // Barge-in en cuanto se entienden 2+ palabras del usuario (RF-22).
+        if (esUsuario(texto, 2)) bargeIn();
       },
       onFinal: async (texto) => {
         setEscuchando(false);
-        // Filtro de eco: ignorar lo que el micrófono capta de la propia voz del guía.
-        if (!texto || isEcho(texto, lastSpoken.current)) return;
+        if (!texto || !esUsuario(texto)) return;
+        bargeIn();
         try {
           await handleResult(await sendIntent(texto, data.id));
           setOffline(false);
@@ -282,16 +306,16 @@ export function SessionRunner({ data }: { data: SessionData }) {
 
   // Debe iniciarse con un toque: iOS solo permite audio y micrófono tras un gesto.
   async function start() {
+    // Debe ir ANTES de cualquier await: desbloquea la voz mientras el toque es reciente.
+    if (privado) primeLocalSpeech();
     const player = new SessionPlayer();
     await player.unlock();
     playerRef.current = player;
     cacheRef.current = new TtsCache(data.id);
-    if (privado) {
-      await warmUpVoices();
-      setCargados(total); // nada que descargar: la voz es del dispositivo
-    } else {
-      void cacheRef.current.prefetchAll(total, setCargados);
-    }
+    // Voz natural precargada para lo no personal; las voces del sistema quedan listas como respaldo.
+    void warmUpVoices();
+    const noPersonales = data.guion.segmentos.map((sg, i) => (sg.personal ? -1 : i)).filter((i) => i >= 0);
+    void cacheRef.current.prefetchMany(noPersonales, (n) => setCargados(n + (total - noPersonales.length)));
     await player.startAmbient(data.ambiente);
     await requestWakeLock();
     setStarted(true);
@@ -306,16 +330,14 @@ export function SessionRunner({ data }: { data: SessionData }) {
       setFase("alarma");
       await progressiveAlarm(player);
       setFase("sesion");
-      player.setAmbientLevel(0.25, 5);
+      player.setAmbientLevel(0.12, 5);
     }
-    if (data.escuchaActiva) {
-      try {
-        await startListening();
-      } catch {
-        setMicOn(false); // la sesión sigue sin escucha activa (BIE-06)
-      }
-    }
+    // La narración arranca de inmediato; la escucha activa se prepara en paralelo
+    // (en modo privado Chrome puede tardar en preparar el reconocimiento).
     void runLoop();
+    if (data.escuchaActiva) {
+      startListening().catch(() => setMicOn(false)); // la sesión sigue sin escucha activa (BIE-06)
+    }
   }
 
   async function stopListening() {
@@ -449,6 +471,18 @@ export function SessionRunner({ data }: { data: SessionData }) {
 
       {offline && <p className="mt-3 text-center text-xs">{t.sesion.sinConexion}</p>}
       {aviso && <p className="mt-3 text-center text-xs">{aviso}</p>}
+      {vozBloqueada && (
+        <button
+          onClick={() => {
+            primeLocalSpeech();
+            setVozBloqueada(false);
+            dispatch({ tipo: "comando", comando: "reanudar" });
+          }}
+          className="mx-auto mt-4 min-h-16 rounded-2xl border border-session-text/40 px-6 text-[#8f8bb8]"
+        >
+          Toca aquí para activar la voz
+        </button>
+      )}
 
       {fase !== "sesion" && data.wbtb && (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
@@ -459,7 +493,10 @@ export function SessionRunner({ data }: { data: SessionData }) {
             </>
           ) : (
             <button
-              onClick={() => alarmStop.current?.()}
+              onClick={() => {
+                if (privado) primeLocalSpeech();
+                alarmStop.current?.();
+              }}
               className="h-64 w-64 rounded-full border border-session-text/40 text-xl text-[#8f8bb8]"
             >
               Estoy despierto

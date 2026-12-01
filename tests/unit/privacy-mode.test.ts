@@ -34,13 +34,21 @@ describe("análisis local de sueños", () => {
 
 describe("personalización local del guion", () => {
   const base = Array.from({ length: 10 }, (_, i) => ({ texto: `Frase ${i}`, pausaSegundos: 5 }));
-  it("inserta nombre, dream signs y objetivo sin tocar el original", () => {
+  it("inserta nombre, dream signs y objetivo, marcados como personales", () => {
     const out = personalizeScript(base, { nombre: "Ana", objetivos: ["volar"], dreamSigns: ["agua", "escuela"] });
-    expect(out[0].texto).toBe("Ana, frase 0");
+    expect(out[0]).toMatchObject({ texto: "Ana, frase 0", personal: true });
+    const personales = out.filter((s) => s.personal).map((s) => s.texto).join(" ");
+    expect(personales).toContain("agua");
+    expect(personales).toContain("volar");
+    expect(out.filter((s) => !s.personal).map((s) => s.texto).join(" ")).not.toMatch(/Ana|agua|escuela|volar/);
     expect(out.map((s) => s.texto).join(" ")).toContain("agua, escuela");
     expect(out.map((s) => s.texto).join(" ")).toContain("volar");
     expect(out.length).toBe(13);
     expect(base[0].texto).toBe("Frase 0");
+  });
+  it("sin nombre en la voz cuando se pide (modo privado)", () => {
+    const out = personalizeScript(base, { nombre: "Ana", objetivos: [], dreamSigns: [] }, { conNombre: false });
+    expect(out[0]).toEqual(base[0]);
   });
   it("limpia caracteres peligrosos de los datos del usuario", () => {
     const out = personalizeScript(base, { nombre: "<b>Ana</b>", objetivos: [], dreamSigns: ["{x}"] });
@@ -80,7 +88,9 @@ describe("rutas según el modo", () => {
     const g = await generateScript({ tecnica: "MILD", duracionMin: 20, nivel: "principiante", nombre: "Ana", objetivos: ["volar"], dreamSigns: ["agua"] });
     expect(calls).toHaveLength(1);
     expect(calls[0].prompt).not.toMatch(/Ana|volar|agua/);
-    expect(g.guion.segmentos[0].texto.startsWith("Ana,")).toBe(true);
+    // En modo privado el nombre no se dice; los dream signs y objetivos van en frases personales.
+    expect(g.guion.segmentos.map((x) => x.texto).join(" ")).not.toContain("Ana");
+    expect(g.guion.segmentos.filter((x) => x.personal).map((x) => x.texto).join(" ")).toMatch(/agua/);
   });
 
   it("en modo completo el sueño se envía censurado y se restaura", async () => {

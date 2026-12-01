@@ -69,7 +69,8 @@ describe("proveedor Gemini", () => {
     expect((await transcribeGemini(new Uint8Array([1, 2]), "audio/wav")).text).toBe("más despacio");
     response = { output_audio: { data: Buffer.from("RIFF").toString("base64") } };
     const v = await synthesizeGemini("hola", { voz: "luna", tono: "calmado", velocidad: 0.8 });
-    expect(v.mime).toBe("audio/wav");
+    expect(v.mime).toBe("audio/mpeg");
+    expect((lastParams.response_format as { mime_type: string }).mime_type).toBe("audio/mp3");
     expect(Buffer.from(v.audio).toString()).toBe("RIFF");
     response = {};
     await expect(synthesizeGemini("hola", { voz: "sol", tono: "neutro", velocidad: 1 })).rejects.toThrow(/sin audio/);

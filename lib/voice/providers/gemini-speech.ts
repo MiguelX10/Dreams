@@ -50,7 +50,7 @@ export async function synthesizeGemini(
           content: [{ type: "text", text: text.slice(0, 1000), annotations: [{ type: "speech_metadata", style: `${STYLE[prefs.tono]}${ritmo}` }] }],
         },
       ] as never,
-      response_format: { type: "audio", mime_type: "audio/wav" },
+      response_format: { type: "audio", mime_type: "audio/mp3" },
       generation_config: { speech_config: [{ voice: VOICE_MAP[prefs.voz] }] },
     },
     { signal },
@@ -58,5 +58,5 @@ export async function synthesizeGemini(
   const data = interaction.output_audio?.data;
   if (!data) throw new Error("TTS sin audio");
   const buf = Buffer.from(data, "base64");
-  return { audio: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), mime: "audio/wav" };
+  return { audio: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), mime: "audio/mpeg" };
 }

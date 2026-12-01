@@ -24,7 +24,7 @@ export type Tecnica = z.infer<typeof Tecnica>;
 export const NIVELES = ["principiante", "intermedio", "avanzado"] as const;
 export const TONOS = ["calmado", "neutro", "motivador"] as const;
 export const VOCES = ["luna", "sol", "brisa"] as const;
-export const AMBIENTES = ["ninguno", "ruido-rosa", "lluvia"] as const;
+export const AMBIENTES = ["ninguno", "ruido-rosa", "lluvia", "olas"] as const;
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Formato HH:MM");
 const texto = (max: number) => z.string().trim().max(max);

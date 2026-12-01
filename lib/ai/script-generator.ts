@@ -20,7 +20,11 @@ export const GuionSchema = z.object({
     .min(4)
     .max(80),
 });
-export type Guion = z.infer<typeof GuionSchema> & { version: string; origen: "ia" | "respaldo" };
+export type Guion = Omit<z.infer<typeof GuionSchema>, "segmentos"> & {
+  segmentos: Array<z.infer<typeof GuionSchema>["segmentos"][number] & { personal?: boolean }>;
+  version: string;
+  origen: "ia" | "respaldo";
+};
 
 export async function generateScript(input: {
   tecnica: Tecnica;
@@ -65,12 +69,14 @@ dream signs: ${input.dreamSigns.join("; ") || "(aún no hay)"}`, 1500)}`;
 
   try {
     const { data, costUsd } = await askStructured({ system, prompt, schema: GuionSchema, effort: "medium", maxTokens: 12_000 });
-    const segmentos = privado ? personalizeScript(data.segmentos, personal) : data.segmentos;
+    // En modo privado el nombre no se dice (la voz natural viene del proveedor) y las
+    // frases con dream signs/objetivos quedan marcadas como personales.
+    const segmentos = privado ? personalizeScript(data.segmentos, personal, { conNombre: false }) : data.segmentos;
     return { guion: { ...data, segmentos, version: PROMPT_VERSION, origen: "ia" }, costUsd };
   } catch (err) {
     // Si la IA falla, la sesión no se cae: guion pre-escrito (RNF-08, RF-16).
     console.error("[script] usando respaldo:", err instanceof Error ? err.message : "error");
     const g = fallbackScript(input.tecnica, input.duracionMin);
-    return { guion: { ...g, segmentos: personalizeScript(g.segmentos, personal) }, costUsd: 0 };
+    return { guion: { ...g, segmentos: personalizeScript(g.segmentos, personal, { conNombre: !privado }) }, costUsd: 0 };
   }
 }

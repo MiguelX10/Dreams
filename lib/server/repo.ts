@@ -192,7 +192,7 @@ export async function createSession(uid: string, input: SessionInput, guion: Gui
 export async function getSession(
   uid: string,
   id: string,
-): Promise<(Sesion & { ambiente: "ninguno" | "ruido-rosa" | "lluvia"; wbtb: WbtbConfig | null; guion: Pick<Guion, "titulo" | "segmentos"> }) | null> {
+): Promise<(Sesion & { ambiente: "ninguno" | "ruido-rosa" | "lluvia" | "olas"; wbtb: WbtbConfig | null; guion: Pick<Guion, "titulo" | "segmentos"> }) | null> {
   const snap = await sessionsCol(uid).doc(assertId(id)).get();
   if (!snap.exists) return null;
   const d = snap.data()!;

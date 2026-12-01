@@ -5,6 +5,8 @@ import { safetyResponse } from "@/lib/safety/calm-protocol";
 import { addEvent, DEFAULT_PREFS, getSession, getUsuario } from "@/lib/server/repo";
 import { guard } from "@/lib/security/guard";
 import { handle, HttpError, json, readJson } from "@/lib/security/http";
+import { rateLimit } from "@/lib/security/rate-limit";
+import { speechSeconds, synthesize } from "@/lib/voice/providers/speech";
 
 const Body = z.strictObject({
   transcripcion: z.string().max(2000),
@@ -15,7 +17,8 @@ const Body = z.strictObject({
  * POST /api/voice/intent — escucha activa en MODO PRIVADO (D-06).
  * El navegador transcribe en el dispositivo y manda solo el texto a NUESTRO servidor.
  * Aquí se clasifica y se decide la respuesta con reglas locales: nada va a un proveedor de IA.
- * La respuesta la dice la voz del propio dispositivo.
+ * Las respuestas son SIEMPRE frases fijas de la app (sin datos del usuario), así que su
+ * audio sí se genera con la voz natural; si falla, el dispositivo la dice con su voz.
  */
 export const POST = handle(async (req: Request) => {
   const t0 = Date.now();
@@ -51,6 +54,19 @@ export const POST = handle(async (req: Request) => {
     }
   }
 
+  let audioB64: string | undefined;
+  let audioMime: string | undefined;
+  if (texto) {
+    try {
+      await rateLimit(user.uid, "voz", speechSeconds(texto));
+      const voz = await synthesize(texto, perfil.preferencias ?? DEFAULT_PREFS, req.signal);
+      audioB64 = Buffer.from(voz.audio).toString("base64");
+      audioMime = voz.mime;
+    } catch {
+      /* sin voz natural: el dispositivo usará la suya */
+    }
+  }
+
   if (sesionId) await addEvent(user.uid, sesionId, { tipo, transcripcion, respuestaIA: texto, latenciaMs: Date.now() - t0 });
-  return json({ transcripcion, tipo, accion, comando: local.comando, ajuste, texto, showHelpline: accion === "crisis", latenciaServidorMs: Date.now() - t0 });
+  return json({ transcripcion, tipo, accion, comando: local.comando, ajuste, texto, audioB64, audioMime, showHelpline: accion === "crisis", latenciaServidorMs: Date.now() - t0 });
 });
