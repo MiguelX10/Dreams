@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-oneiro \"npm --prefix tests/rules test\""
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-oneiro \"npm --prefix tests/rules test\"",
+    "postinstall": "node scripts/copy-vad-assets.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",

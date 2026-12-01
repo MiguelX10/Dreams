@@ -55,3 +55,6 @@ tests/audio-fixtures/*
 
 # dependencias de pruebas de reglas
 /tests/rules/node_modules
+
+# assets del VAD (se copian en postinstall)
+/public/vad/
