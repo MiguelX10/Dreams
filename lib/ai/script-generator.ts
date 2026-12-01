@@ -1,0 +1,57 @@
+import "server-only";
+import { z } from "zod";
+import { askStructured, userData } from "@/lib/ai/claude";
+import { PROMPT_VERSION, SAFETY_RULES, TECHNIQUE_GUIDES } from "@/lib/ai/prompts";
+import { fallbackScript } from "@/lib/ai/prompts/fallback-scripts";
+import type { Tecnica } from "@/lib/types";
+
+/** Guion de la sesión (RF-12): segmentos cortos con pausas, para narrar con TTS. */
+export const GuionSchema = z.object({
+  titulo: z.string().max(80),
+  segmentos: z
+    .array(
+      z.object({
+        texto: z.string().min(1).max(400),
+        pausaSegundos: z.number().int().min(0).max(60),
+      }),
+    )
+    .min(4)
+    .max(80),
+});
+export type Guion = z.infer<typeof GuionSchema> & { version: string; origen: "ia" | "respaldo" };
+
+export async function generateScript(input: {
+  tecnica: Tecnica;
+  duracionMin: number;
+  nivel: string;
+  nombre: string;
+  objetivos: string[];
+  dreamSigns: string[];
+}): Promise<{ guion: Guion; costUsd: number }> {
+  const system = `${SAFETY_RULES}
+
+Escribes guiones de inducción para narrar en voz baja, de noche, a alguien acostado.
+Reglas de estilo: segunda persona ("tú"), frases de máximo 20 palabras, ritmo lento,
+pausas generosas entre segmentos, sin emojis ni listas, sin palabras en inglés.
+La última cuarta parte del guion debe ser cada vez más breve y espaciada, para que la voz se desvanezca.
+
+Técnica:
+${TECHNIQUE_GUIDES[input.tecnica]}`;
+
+  const prompt = `Escribe el guion para una sesión de ${input.duracionMin} minutos (suma de lectura + pausas).
+Nivel de la persona: ${input.nivel}.
+Usa su nombre una o dos veces como máximo. Integra sus dream signs y objetivos de forma natural.
+
+${userData("datos_usuario", `nombre: ${input.nombre}
+objetivos: ${input.objetivos.join("; ") || "(sin objetivos)"}
+dream signs: ${input.dreamSigns.join("; ") || "(aún no hay)"}`, 1500)}`;
+
+  try {
+    const { data, costUsd } = await askStructured({ system, prompt, schema: GuionSchema, effort: "medium", maxTokens: 12_000 });
+    return { guion: { ...data, version: PROMPT_VERSION, origen: "ia" }, costUsd };
+  } catch (err) {
+    // Si la IA falla, la sesión no se cae: guion pre-escrito (RNF-08, RF-16).
+    console.error("[script] usando respaldo:", err instanceof Error ? err.message : "error");
+    return { guion: fallbackScript(input.tecnica, input.duracionMin), costUsd: 0 };
+  }
+}
